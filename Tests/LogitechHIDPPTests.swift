@@ -35,6 +35,7 @@ enum LogitechHIDPPTests {
             DefaultsKey.logitechMouseDPIEnabled, DefaultsKey.logitechMouseDPI,
             DefaultsKey.logitechMouseWheelEnabled, DefaultsKey.logitechMouseRatchet,
             DefaultsKey.logitechMouseFreeSpinThreshold, DefaultsKey.logitechMouseRatchetForce,
+            DefaultsKey.logitechMouseThumbwheelInverted,
         ]), "backup and restore include every Logitech mouse setting")
 
         let english = FeatureStrings.logitechMouse(.enUS)
@@ -45,7 +46,7 @@ enum LogitechHIDPPTests {
                        strings.notPermitted, strings.seized, strings.charging, strings.buttonsHeader,
                        strings.gestureButton, strings.modeShiftButton, strings.hapticPanel,
                        strings.bindFootnoteFormat, strings.dpiToggle, strings.wheelToggle,
-                       strings.ratchetLabel, strings.disengageLabel, strings.torqueLabel]
+                       strings.ratchetLabel, strings.disengageLabel, strings.torqueLabel, strings.thumbwheelInvert]
             suite.expect(all.allSatisfy { !$0.isEmpty }, "\(language) has every Logitech mouse string")
             suite.expect(strings.conflictFormat.components(separatedBy: "%@").count
                             == english.conflictFormat.components(separatedBy: "%@").count
@@ -202,6 +203,13 @@ enum LogitechHIDPPTests {
         suite.expect(LogitechControlSupport.transitions(from: [0x00C3], to: [0x00C4])
                         == [LogitechButtonTransition(button: 5, isDown: false), LogitechButtonTransition(button: 6, isDown: true)],
                      "releases come before presses")
+        suite.expect(LogitechControlSupport.dragButton(held: [0x01A0, 0x00C3]) == 5
+                        && LogitechControlSupport.dragButton(held: []) == nil
+                        && LogitechControlSupport.dragButton(held: [0x0052]) == nil,
+                     "a drag belongs to the lowest held diverted button")
+        suite.expect(HIDPPParse.rawXY(HIDPPFrame(deviceIndex: 2, featureIndex: 0x0D, function: 1, softwareID: 0,
+                                                 parameters: [0x80, 0x00, 0x7F, 0xFF]))! == (-32768, 32767),
+                     "raw XY deltas are signed big-endian")
         suite.expect(LogitechControlSupport.transitions(from: [], to: [0x0052]).isEmpty,
                      "controls without a mapping produce nothing")
         suite.expect(LogitechControlSupport.releaseAll([0x00C3, 0x01A0]).count == 2
@@ -281,6 +289,50 @@ enum LogitechHIDPPTests {
             suite.expect(mouse.diverted.isEmpty, "release hands every diverted control back")
             suite.expect(posted == [LogitechButtonTransition(button: 7, isDown: false)],
                          "release lifts a button that was still held")
+        }
+
+        do {
+            let mouse = SimulatedMXMaster4()
+            let session = mouse.makeSession(settings: defaults)
+            session.start()
+            mouse.deliverAll(to: session)
+            suite.expect(mouse.lastReportingFlags(for: 0x00C3) == 0x33,
+                         "the gesture button is diverted with raw XY so a held drag reaches the app")
+            var motion: [(Int64, Int, Int)] = []
+            session.onMotion = { motion.append(($0, $1, $2)) }
+            session.handle(report: mouse.notification(feature: 0x0D, [0xFF, 0xFB, 0x00, 0x03], function: 1))
+            suite.expect(motion.isEmpty, "movement with nothing held is not a drag")
+            session.handle(report: mouse.notification(feature: 0x0D, [0x00, 0xC3]))
+            session.handle(report: mouse.notification(feature: 0x0D, [0xFF, 0xFB, 0x00, 0x03], function: 1))
+            suite.expect(motion.count == 1 && motion[0] == (5, -5, 3),
+                         "raw movement while the gesture button is held becomes a button 5 drag")
+            session.release()
+            suite.expect(mouse.lastReportingFlags(for: 0x00C3) == 0x22,
+                         "release hands back both the button and its movement")
+        }
+
+        do {
+            let mouse = SimulatedMXMaster4()
+            mouse.thumbwheelDiverted = false
+            var settings = defaults
+            settings.thumbwheelInverted = true
+            let session = mouse.makeSession(settings: settings)
+            session.start()
+            mouse.deliverAll(to: session)
+            suite.expect(mouse.thumbwheelInverted && !mouse.thumbwheelDiverted,
+                         "the thumb wheel can be reversed while it keeps scrolling natively")
+            settings.thumbwheelInverted = false
+            session.update(settings: settings)
+            mouse.deliverAll(to: session)
+            suite.expect(!mouse.thumbwheelInverted, "turning reverse off restores the direction")
+
+            let untouched = SimulatedMXMaster4()
+            untouched.thumbwheelDiverted = false
+            let quiet = untouched.makeSession(settings: defaults)
+            quiet.start()
+            untouched.deliverAll(to: quiet)
+            suite.expect(!untouched.sent.contains { $0[2] == 0x13 && $0[3] >> 4 == 2 },
+                         "a thumb wheel already in the wanted state is not written")
         }
 
         do {
@@ -376,6 +428,7 @@ private final class SimulatedMXMaster4: HIDPPTransporting {
     var hasReprogControls = true
     var diverted: Set<UInt16> = []
     var thumbwheelDiverted = true
+    var thumbwheelInverted = false
     var dpi = 1_000
     var smartShift: [UInt8] = [0x02, 0x0F, 0x64]
     private var clock: TimeInterval = 0
@@ -422,8 +475,13 @@ private final class SimulatedMXMaster4: HIDPPTransporting {
         }
     }
 
-    func notification(feature: UInt8, _ params: [UInt8], device: UInt8 = 0x02) -> [UInt8] {
-        long(device: device, feature: feature, functionSwid: 0x00, params)
+    func notification(feature: UInt8, _ params: [UInt8], device: UInt8 = 0x02, function: UInt8 = 0) -> [UInt8] {
+        long(device: device, feature: feature, functionSwid: function << 4, params)
+    }
+
+    /// The flags byte of the last setCidReporting sent for `cid`.
+    func lastReportingFlags(for cid: UInt16) -> UInt8? {
+        sent.last { $0.count > 6 && $0[2] == 0x0D && $0[3] >> 4 == 3 && UInt16($0[4]) << 8 | UInt16($0[5]) == cid }?[6]
     }
 
     func foreignReporting(cid: UInt16) -> [UInt8] {
@@ -463,8 +521,11 @@ private final class SimulatedMXMaster4: HIDPPTransporting {
         case (0x11, 1): reply(smartShift)
         case (0x11, 2): smartShift = Array(p.prefix(3)); reply(Array(p.prefix(3)))
         case (0x12, 1): reply([0x00, 0x00])
-        case (0x13, 1): reply([thumbwheelDiverted ? 0x01 : 0x00, 0x00, 0x00])
-        case (0x13, 2): thumbwheelDiverted = p[0] & 0x01 != 0; reply(Array(p.prefix(3)))
+        case (0x13, 1): reply([thumbwheelDiverted ? 0x01 : 0x00, thumbwheelInverted ? 0x01 : 0x00, 0x00])
+        case (0x13, 2):
+            thumbwheelDiverted = p[0] & 0x01 != 0
+            thumbwheelInverted = p[1] & 0x01 != 0
+            reply(Array(p.prefix(3)))
         case (0x14, 1): reply([0x00, 0x00, 0xC8, 0xE0, 0x32, 0x1F, 0x40, 0x00, 0x00])
         case (0x14, 2): reply([0x00, UInt8(dpi >> 8), UInt8(dpi & 0xFF), 0x03, 0xE8])
         case (0x14, 3): dpi = Int(p[1]) << 8 | Int(p[2]); reply(Array(p.prefix(3)))

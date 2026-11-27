@@ -430,6 +430,7 @@ enum SettingsDirectory {
                                           FeatureStrings.logitechMouse(language).ratchetLabel,
                                           FeatureStrings.logitechMouse(language).disengageLabel,
                                           FeatureStrings.logitechMouse(language).torqueLabel,
+                                          FeatureStrings.logitechMouse(language).thumbwheelInvert,
                                           "Logitech", "MX Master", "HID++", "Bolt", "DPI", "SmartShift"]),
                                        ]),
                 SettingsDirectoryItem(page: .switcher, title: s.tabSwitcher, icon: "rectangle.on.rectangle",

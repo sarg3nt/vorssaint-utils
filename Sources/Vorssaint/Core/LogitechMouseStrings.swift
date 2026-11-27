@@ -28,6 +28,7 @@ struct LogitechMouseStrings {
     let ratchetLabel: String
     let disengageLabel: String
     let torqueLabel: String
+    let thumbwheelInvert: String
 }
 
 extension FeatureStrings {
@@ -83,7 +84,8 @@ extension LogitechMouseStrings {
         wheelToggle: "Set scroll wheel behavior",
         ratchetLabel: "Ratchet mode",
         disengageLabel: "Free spin threshold",
-        torqueLabel: "Ratchet force"
+        torqueLabel: "Ratchet force",
+        thumbwheelInvert: "Reverse thumb wheel direction"
     )
 
     static let ptBR = LogitechMouseStrings(
@@ -108,7 +110,8 @@ extension LogitechMouseStrings {
         wheelToggle: "Definir comportamento da roda",
         ratchetLabel: "Modo catraca",
         disengageLabel: "Limite de giro livre",
-        torqueLabel: "Força da catraca"
+        torqueLabel: "Força da catraca",
+        thumbwheelInvert: "Inverter a direção da roda lateral"
     )
 
     static let tr = LogitechMouseStrings(
@@ -133,7 +136,8 @@ extension LogitechMouseStrings {
         wheelToggle: "Kaydırma tekerleği davranışını ayarla",
         ratchetLabel: "Mandal modu",
         disengageLabel: "Serbest dönüş eşiği",
-        torqueLabel: "Mandal kuvveti"
+        torqueLabel: "Mandal kuvveti",
+        thumbwheelInvert: "Başparmak tekerleğinin yönünü ters çevir"
     )
 
     static let ru = LogitechMouseStrings(
@@ -158,7 +162,8 @@ extension LogitechMouseStrings {
         wheelToggle: "Настроить колесо прокрутки",
         ratchetLabel: "Пошаговый режим",
         disengageLabel: "Порог свободного вращения",
-        torqueLabel: "Сила щелчков"
+        torqueLabel: "Сила щелчков",
+        thumbwheelInvert: "Обратное направление бокового колеса"
     )
 
     static let es = LogitechMouseStrings(
@@ -183,7 +188,8 @@ extension LogitechMouseStrings {
         wheelToggle: "Ajustar el comportamiento de la rueda",
         ratchetLabel: "Modo trinquete",
         disengageLabel: "Umbral de giro libre",
-        torqueLabel: "Fuerza del trinquete"
+        torqueLabel: "Fuerza del trinquete",
+        thumbwheelInvert: "Invertir la dirección de la rueda lateral"
     )
 
     static let sk = LogitechMouseStrings(
@@ -208,7 +214,8 @@ extension LogitechMouseStrings {
         wheelToggle: "Nastaviť správanie kolieska",
         ratchetLabel: "Krokový režim",
         disengageLabel: "Prah voľného otáčania",
-        torqueLabel: "Sila krokovania"
+        torqueLabel: "Sila krokovania",
+        thumbwheelInvert: "Obrátiť smer bočného kolieska"
     )
 
     static let de = LogitechMouseStrings(
@@ -233,7 +240,8 @@ extension LogitechMouseStrings {
         wheelToggle: "Mausradverhalten festlegen",
         ratchetLabel: "Rastermodus",
         disengageLabel: "Schwelle für Freilauf",
-        torqueLabel: "Rasterstärke"
+        torqueLabel: "Rasterstärke",
+        thumbwheelInvert: "Daumenrad-Richtung umkehren"
     )
 
     static let fr = LogitechMouseStrings(
@@ -258,7 +266,8 @@ extension LogitechMouseStrings {
         wheelToggle: "Régler le comportement de la molette",
         ratchetLabel: "Mode cranté",
         disengageLabel: "Seuil de rotation libre",
-        torqueLabel: "Force des crans"
+        torqueLabel: "Force des crans",
+        thumbwheelInvert: "Inverser le sens de la molette latérale"
     )
 
     static let it = LogitechMouseStrings(
@@ -283,7 +292,8 @@ extension LogitechMouseStrings {
         wheelToggle: "Imposta il comportamento della rotella",
         ratchetLabel: "Modalità a scatti",
         disengageLabel: "Soglia di rotazione libera",
-        torqueLabel: "Forza degli scatti"
+        torqueLabel: "Forza degli scatti",
+        thumbwheelInvert: "Inverti la direzione della rotella laterale"
     )
 
     static let ja = LogitechMouseStrings(
@@ -308,7 +318,8 @@ extension LogitechMouseStrings {
         wheelToggle: "スクロールホイールの動作を設定",
         ratchetLabel: "ラチェットモード",
         disengageLabel: "フリースピンのしきい値",
-        torqueLabel: "ラチェットの強さ"
+        torqueLabel: "ラチェットの強さ",
+        thumbwheelInvert: "サムホイールの方向を反転"
     )
 
     static let ko = LogitechMouseStrings(
@@ -333,7 +344,8 @@ extension LogitechMouseStrings {
         wheelToggle: "스크롤 휠 동작 설정",
         ratchetLabel: "래칫 모드",
         disengageLabel: "프리 스핀 임계값",
-        torqueLabel: "래칫 강도"
+        torqueLabel: "래칫 강도",
+        thumbwheelInvert: "엄지 휠 방향 반전"
     )
 
     static let zhHans = LogitechMouseStrings(
@@ -358,7 +370,8 @@ extension LogitechMouseStrings {
         wheelToggle: "设置滚轮行为",
         ratchetLabel: "棘轮模式",
         disengageLabel: "自由滚动阈值",
-        torqueLabel: "棘轮力度"
+        torqueLabel: "棘轮力度",
+        thumbwheelInvert: "反转拇指滚轮方向"
     )
 
     static let zhTW = LogitechMouseStrings(
@@ -383,7 +396,8 @@ extension LogitechMouseStrings {
         wheelToggle: "設定滾輪行為",
         ratchetLabel: "棘輪模式",
         disengageLabel: "自由滾動門檻",
-        torqueLabel: "棘輪力道"
+        torqueLabel: "棘輪力道",
+        thumbwheelInvert: "反轉拇指滾輪方向"
     )
 
     static let zhHK = LogitechMouseStrings(
@@ -408,7 +422,8 @@ extension LogitechMouseStrings {
         wheelToggle: "設定滾輪行為",
         ratchetLabel: "棘輪模式",
         disengageLabel: "自由滾動門檻",
-        torqueLabel: "棘輪力度"
+        torqueLabel: "棘輪力度",
+        thumbwheelInvert: "反轉拇指滾輪方向"
     )
 
     static let uk = LogitechMouseStrings(
@@ -433,6 +448,7 @@ extension LogitechMouseStrings {
         wheelToggle: "Налаштувати коліщатко прокрутки",
         ratchetLabel: "Покроковий режим",
         disengageLabel: "Поріг вільного обертання",
-        torqueLabel: "Сила кроків"
+        torqueLabel: "Сила кроків",
+        thumbwheelInvert: "Зворотний напрямок бічного коліщатка"
     )
 }

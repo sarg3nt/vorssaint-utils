@@ -34,6 +34,8 @@ struct LogitechSessionSettings: Equatable {
     var divertedControls: Set<LogitechControl>
     var dpi: Int?
     var smartShift: SmartShift?
+    /// Reverses the thumb wheel in the mouse, which still scrolls natively.
+    var thumbwheelInverted = false
 }
 
 /// One HID++ 2.0 mouse: a Bolt receiver slot, or a Bluetooth LE mouse at
@@ -69,9 +71,15 @@ final class LogitechDeviceSession {
     private(set) var currentDPI: Int?
     private(set) var smartShift: HIDPPSmartShift?
     private(set) var smartShiftCapabilities: HIDPPSmartShiftCapabilities?
+    private var thumbwheelStatus: (diverted: Bool, inverted: Bool)?
 
     /// Synthetic button presses and releases to post, in order.
     var onTransitions: (([LogitechButtonTransition]) -> Void)?
+    /// Pointer movement while a diverted control is held. Raw-XY diversion
+    /// sends that movement here instead of to the cursor, so it can come back
+    /// as drags of the held button (macOS never turns real movement into a
+    /// drag of a button it did not see go down).
+    var onMotion: ((_ button: Int64, _ dx: Int, _ dy: Int) -> Void)?
     /// Anything shown in the settings card or battery list changed.
     var onChange: (() -> Void)?
 
@@ -143,7 +151,8 @@ final class LogitechDeviceSession {
     func release() {
         if let index = features[.reprogControlsV4] {
             for control in divertedControls {
-                _ = transport.send(frame(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false)))
+                _ = transport.send(frame(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false,
+                                                                   rawXY: hasRawXY(control))))
             }
         }
         divertedControls = []
@@ -197,6 +206,10 @@ final class LogitechDeviceSession {
             let transitions = LogitechControlSupport.transitions(from: held, to: now)
             held = now
             if !transitions.isEmpty { onTransitions?(transitions) }
+        } else if frame.featureIndex == features[.reprogControlsV4], frame.function == 1,
+                  let button = LogitechControlSupport.dragButton(held: held),
+                  let motion = HIDPPParse.rawXY(frame), motion.dx != 0 || motion.dy != 0 {
+            onMotion?(button, motion.dx, motion.dy)
         } else if frame.featureIndex == features[.unifiedBattery], frame.function == 0,
                   let battery = HIDPPParse.unifiedBattery(frame) {
             self.battery = battery
@@ -214,7 +227,8 @@ final class LogitechDeviceSession {
               let control = divertedControls.first(where: { $0.rawValue == cid }),
               let index = features[.reprogControlsV4] else { return }
         if limiter.allow(at: now()) {
-            request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true)) { _ in }
+            request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true,
+                                              rawXY: hasRawXY(control))) { _ in }
         } else {
             divertedControls = []
             releaseHeld()
@@ -319,17 +333,18 @@ final class LogitechDeviceSession {
     }
 
     /// A thumbwheel or main wheel left diverted by another driver stops
-    /// scrolling once that driver quits. Hand both back to native scrolling,
-    /// keeping the thumbwheel's direction.
+    /// scrolling once that driver quits. The main wheel is handed back here;
+    /// the thumbwheel's state is read and set in `apply`, together with the
+    /// direction the user chose.
     private func reclaimWheels() {
-        reclaimThumbwheel { [weak self] in self?.reclaimHiResWheel { self?.readWheelSettings() } }
+        readThumbwheel { [weak self] in self?.reclaimHiResWheel { self?.readWheelSettings() } }
     }
 
-    private func reclaimThumbwheel(then done: @escaping () -> Void) {
+    private func readThumbwheel(then done: @escaping () -> Void) {
         guard let index = features[.thumbwheel] else { return done() }
         request(HIDPPRequest.thumbwheelStatus(index: index)) { [weak self] reply in
-            guard let self, let reply, let status = HIDPPParse.thumbwheelStatus(reply), status.diverted else { return done() }
-            self.request(HIDPPRequest.thumbwheelNative(index: index, inverted: status.inverted)) { _ in done() }
+            self?.thumbwheelStatus = reply.flatMap(HIDPPParse.thumbwheelStatus)
+            done()
         }
     }
 
@@ -384,12 +399,26 @@ final class LogitechDeviceSession {
                 let releases = LogitechControlSupport.releaseAll(held.intersection([control.rawValue]))
                 held.remove(control.rawValue)
                 if !releases.isEmpty { onTransitions?(releases) }
-                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false)) { _ in }
+                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false,
+                                                  rawXY: hasRawXY(control))) { _ in }
             }
             for control in added {
-                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true)) { _ in }
+                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true,
+                                                  rawXY: hasRawXY(control))) { _ in }
             }
             divertedControls = wanted
+        }
+
+        if let index = features[.thumbwheel] {
+            let inverted = settings.thumbwheelInverted
+            let needsWrite = previous.map { $0.thumbwheelInverted != inverted }
+                ?? (thumbwheelStatus.map { $0.diverted || $0.inverted != inverted } ?? false)
+            if needsWrite {
+                request(HIDPPRequest.thumbwheelNative(index: index, inverted: inverted)) { [weak self] reply in
+                    guard reply != nil else { return }
+                    self?.thumbwheelStatus = (false, inverted)
+                }
+            }
         }
 
         if let dpi = settings.dpi, previous == nil || previous?.dpi != dpi,
@@ -420,6 +449,10 @@ final class LogitechDeviceSession {
             state = features[.reprogControlsV4] == nil ? .unsupported : .ready
         }
         onChange?()
+    }
+
+    private func hasRawXY(_ control: LogitechControl) -> Bool {
+        availableControls.contains { $0.cid == control.rawValue && $0.hasRawXY }
     }
 
     // MARK: Requests

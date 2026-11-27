@@ -91,6 +91,7 @@ enum DefaultsKey {
     static let logitechMouseRatchet = "logitechMouseRatchet"
     static let logitechMouseFreeSpinThreshold = "logitechMouseFreeSpinThreshold" // 1...50, SmartShift auto-disengage
     static let logitechMouseRatchetForce = "logitechMouseRatchetForce"           // 1...100, SmartShift torque
+    static let logitechMouseThumbwheelInverted = "logitechMouseThumbwheelInverted" // the mouse reverses its thumb wheel
     static let superKeyEnabled = "superKeyEnabled"        // chosen key holds the configured modifiers (issue #330)
     static let superKeySource = "superKeySource"           // SuperKeySource raw value
     static let superKeyModifiers = "superKeyModifiers"     // GlobalShortcutModifiers storage tokens
@@ -1329,6 +1330,7 @@ enum Defaults {
         DefaultsKey.logitechMouseRatchet: true,
         DefaultsKey.logitechMouseFreeSpinThreshold: 10,
         DefaultsKey.logitechMouseRatchetForce: 75,
+        DefaultsKey.logitechMouseThumbwheelInverted: false,
         DefaultsKey.superKeyEnabled: false,
         DefaultsKey.superKeySource: SuperKeySource.capsLock.rawValue,
         DefaultsKey.superKeyModifiers: SuperKeySupport.defaultModifierStorageValue,

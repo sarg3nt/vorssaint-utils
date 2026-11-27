@@ -199,6 +199,15 @@ enum HIDPPParse {
         return held
     }
 
+    /// Pointer movement while a raw-XY diverted control is held: signed
+    /// big-endian deltas in sensor counts.
+    static func rawXY(_ frame: HIDPPFrame) -> (dx: Int, dy: Int)? {
+        let p = frame.parameters
+        guard p.count >= 4 else { return nil }
+        return (Int(Int16(bitPattern: UInt16(p[0]) << 8 | UInt16(p[1]))),
+                Int(Int16(bitPattern: UInt16(p[2]) << 8 | UInt16(p[3]))))
+    }
+
     /// The control whose reporting a `setCidReporting` reply (from this app or
     /// any other host software) just changed.
     static func reportingChange(_ frame: HIDPPFrame) -> UInt16? {
@@ -338,7 +347,7 @@ enum HIDPPRequest {
 
     static func thumbwheelStatus(index: UInt8) -> HIDPPCall { HIDPPCall(featureIndex: index, function: 1, parameters: []) }
 
-    /// Hands the thumbwheel back to native horizontal scrolling.
+    /// Native horizontal scrolling, optionally reversed by the mouse itself.
     static func thumbwheelNative(index: UInt8, inverted: Bool) -> HIDPPCall {
         HIDPPCall(featureIndex: index, function: 2, parameters: [0, inverted ? 1 : 0, 0])
     }

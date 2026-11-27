@@ -17,6 +17,7 @@ struct LogitechMouseSection: View {
     @AppStorage(DefaultsKey.logitechMouseRatchet) private var ratchet = true
     @AppStorage(DefaultsKey.logitechMouseFreeSpinThreshold) private var freeSpinThreshold = 10
     @AppStorage(DefaultsKey.logitechMouseRatchetForce) private var ratchetForce = 75
+    @AppStorage(DefaultsKey.logitechMouseThumbwheelInverted) private var thumbwheelInverted = false
     @State private var controls = LogitechControl.decode(
         UserDefaults.standard.stringArray(forKey: DefaultsKey.logitechMouseControls) ?? LogitechControl.defaultStorage)
     @State private var draftDPI: Double?
@@ -42,6 +43,8 @@ struct LogitechMouseSection: View {
                     dpiSettings
                     Divider()
                     wheelSettings
+                    Toggle(text.thumbwheelInvert, isOn: $thumbwheelInverted)
+                        .onChange(of: thumbwheelInverted) { _, _ in apply() }
                 }
                 .padding(.leading, settingsRowTextInset)
             }

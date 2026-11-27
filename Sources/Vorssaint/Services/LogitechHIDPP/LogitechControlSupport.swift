@@ -92,6 +92,12 @@ enum LogitechControlSupport {
         transitions(from: held, to: [])
     }
 
+    /// The button a drag belongs to while several diverted controls are held:
+    /// the lowest-numbered one, so the choice is stable for the whole drag.
+    static func dragButton(held: Set<UInt16>) -> Int64? {
+        held.compactMap(LogitechControl.init(rawValue:)).map(\.buttonNumber).min()
+    }
+
     static func accessState(forOpenResult result: Int32) -> LogitechAccessState {
         switch UInt32(bitPattern: result) {
         case 0: return .ok

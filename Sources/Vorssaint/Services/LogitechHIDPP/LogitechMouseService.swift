@@ -47,6 +47,7 @@ final class LogitechMouseService: ObservableObject {
     private var transports: [UInt64: LogitechHIDTransport] = [:]
     private var sessions: [UInt64: [UInt8: LogitechDeviceSession]] = [:]
     private var observers: [NSObjectProtocol] = []
+    private var runningAppsObservation: NSKeyValueObservation?
     private var batteryTimer: Timer?
     private var sessionIsActive = true
     private let eventSource = CGEventSource(stateID: .hidSystemState)
@@ -200,6 +201,7 @@ final class LogitechMouseService: ObservableObject {
             now: { ProcessInfo.processInfo.systemUptime },
             schedule: { delay, block in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: block) })
         session.onTransitions = { [weak self] in self?.post($0) }
+        session.onMotion = { [weak self] button, dx, dy in self?.postDrag(button: button, dx: dx, dy: dy) }
         session.onChange = { [weak self] in self?.publish() }
         sessions[transport.registryID, default: [:]][deviceIndex] = session
         session.start()
@@ -219,7 +221,8 @@ final class LogitechMouseService: ObservableObject {
                 autoDisengage: defaults.integer(forKey: DefaultsKey.logitechMouseFreeSpinThreshold),
                 torque: defaults.integer(forKey: DefaultsKey.logitechMouseRatchetForce))
             : nil
-        return LogitechSessionSettings(divertedControls: controls, dpi: dpi, smartShift: smartShift)
+        return LogitechSessionSettings(divertedControls: controls, dpi: dpi, smartShift: smartShift,
+                                       thumbwheelInverted: defaults.bool(forKey: DefaultsKey.logitechMouseThumbwheelInverted))
     }
 
     // MARK: Output
@@ -238,6 +241,38 @@ final class LogitechMouseService: ObservableObject {
             event.setIntegerValueField(.mouseEventClickState, value: 1)
             event.post(tap: .cghidEventTap)
         }
+    }
+
+    /// Moves the pointer by a held control's raw movement and reports it as a
+    /// drag of that button, the way a real held button would arrive.
+    private func postDrag(button: Int64, dx: Int, dy: Int) {
+        guard AXIsProcessTrusted() else { return }
+        let current = CGEvent(source: nil)?.location ?? .zero
+        let target = Self.clampedToDisplays(CGPoint(x: current.x + CGFloat(dx), y: current.y + CGFloat(dy)))
+        guard let event = CGEvent(mouseEventSource: eventSource, mouseType: .otherMouseDragged,
+                                  mouseCursorPosition: target, mouseButton: .center) else { return }
+        event.setIntegerValueField(.mouseEventButtonNumber, value: button)
+        event.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx))
+        event.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy))
+        event.post(tap: .cghidEventTap)
+    }
+
+    private static func clampedToDisplays(_ point: CGPoint) -> CGPoint {
+        var count: UInt32 = 0
+        var displays = [CGDirectDisplayID](repeating: 0, count: 16)
+        guard CGGetActiveDisplayList(16, &displays, &count) == .success, count > 0 else { return point }
+        let bounds = displays.prefix(Int(count)).map(CGDisplayBounds)
+        if bounds.contains(where: { $0.contains(point) }) { return point }
+        // Off every display: stop at the nearest edge of the closest one.
+        let nearest = bounds.min { distance(point, $0) < distance(point, $1) }!
+        return CGPoint(x: min(max(point.x, nearest.minX), nearest.maxX - 1),
+                       y: min(max(point.y, nearest.minY), nearest.maxY - 1))
+    }
+
+    private static func distance(_ point: CGPoint, _ rect: CGRect) -> CGFloat {
+        let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
+        let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
+        return dx * dx + dy * dy
     }
 
     private func publish() {
@@ -273,10 +308,12 @@ final class LogitechMouseService: ObservableObject {
     private func installObservers() {
         guard observers.isEmpty else { return }
         let center = NSWorkspace.shared.notificationCenter
-        let appsChanged: (Notification) -> Void = { [weak self] _ in self?.syncWithPreferences() }
+        // Launch notifications skip menu bar apps such as BetterMouse, so the
+        // running-application list itself is watched.
+        runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.syncWithPreferences() }
+        }
         observers = [
-            center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main, using: appsChanged),
-            center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main, using: appsChanged),
             center.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.sessionIsActive = false
                 self?.syncWithPreferences()
@@ -297,6 +334,8 @@ final class LogitechMouseService: ObservableObject {
         let center = NSWorkspace.shared.notificationCenter
         observers.forEach(center.removeObserver)
         observers.removeAll()
+        runningAppsObservation?.invalidate()
+        runningAppsObservation = nil
     }
 
     private func rearmAll() {
