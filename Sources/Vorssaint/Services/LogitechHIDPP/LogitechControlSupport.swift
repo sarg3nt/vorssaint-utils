@@ -114,6 +114,14 @@ enum LogitechControlSupport {
         runningBundleIDs.lazy.compactMap { conflictingBundleIDs[$0] }.first
     }
 
+    /// Bolt connection notifications carry the device kind in the low nibble
+    /// of their second parameter: 2 mouse, 8 trackball, 9 touchpad. Keyboards
+    /// and presenters on the same receiver are left alone.
+    static func isPointingDevice(receiverReport report: [UInt8]) -> Bool {
+        guard report.count >= 5 else { return false }
+        return [2, 8, 9].contains(report[4] & 0x0F)
+    }
+
     static func clampedTorque(_ value: Int) -> UInt8 { UInt8(min(max(value, 1), 100)) }
 
     /// 1…50 matches Solaar's SmartShift range; 0 would mean "unchanged" on the wire.
@@ -137,5 +145,28 @@ struct RedivertLimiter {
         guard stamps.count < Self.limit else { return false }
         stamps.append(time)
         return true
+    }
+}
+
+/// The latest HID++ battery readings, written by the Logitech service on the
+/// main thread and read by the peripheral battery sampler on its own queue.
+enum LogitechBatterySnapshot {
+    private static let lock = NSLock()
+    private static var current: [PeripheralBatteryDevice] = []
+
+    static func devices() -> [PeripheralBatteryDevice] {
+        lock.withLock { current }
+    }
+
+    static func publish(_ devices: [PeripheralBatteryDevice]) {
+        lock.withLock { current = devices }
+    }
+
+    /// One reading per connected mouse, keyed so a receiver slot and a
+    /// Bluetooth link of the same model stay distinct.
+    static func device(name: String?, battery: HIDPPBattery?, key: String) -> PeripheralBatteryDevice? {
+        guard let battery else { return nil }
+        return PeripheralBatteryDevice(id: "logitech-hidpp:\(key)", name: name ?? "Logitech mouse",
+                                       percent: battery.percent, kind: .mouse)
     }
 }

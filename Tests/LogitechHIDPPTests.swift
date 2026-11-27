@@ -13,6 +13,61 @@ enum LogitechHIDPPTests {
         parsing(suite)
         controls(suite)
         session(suite)
+        integration(suite)
+    }
+
+    // MARK: Catalog, strings and battery
+
+    private static func integration(_ suite: TestSuite) {
+        let feature = AppFeature.logitechMouse
+        suite.expect(feature.group == .mouseKeyboard && !feature.installedByDefault
+                        && feature.permissions == [.accessibility]
+                        && feature.enabledKeys == [DefaultsKey.logitechMouseEnabled]
+                        && feature.settingsDestination.sectionAnchor == .logitechMouse,
+                     "Logitech mice is an opt-in Mouse and keyboard feature with its own Mouse card")
+        suite.expect(Defaults.registeredDefaults[DefaultsKey.logitechMouseEnabled] as? Bool == false
+                        && Defaults.registeredDefaults[DefaultsKey.logitechMouseControls] as? [String] == ["00C3", "01A0"]
+                        && Defaults.registeredDefaults[DefaultsKey.logitechMouseDPIEnabled] as? Bool == false
+                        && Defaults.registeredDefaults[DefaultsKey.logitechMouseWheelEnabled] as? Bool == false,
+                     "nothing is written to the mouse until the user turns a setting on")
+        suite.expect(SettingsBackupSupport.exportKeys().isSuperset(of: [
+            DefaultsKey.logitechMouseEnabled, DefaultsKey.logitechMouseControls,
+            DefaultsKey.logitechMouseDPIEnabled, DefaultsKey.logitechMouseDPI,
+            DefaultsKey.logitechMouseWheelEnabled, DefaultsKey.logitechMouseRatchet,
+            DefaultsKey.logitechMouseFreeSpinThreshold, DefaultsKey.logitechMouseRatchetForce,
+        ]), "backup and restore include every Logitech mouse setting")
+
+        let english = FeatureStrings.logitechMouse(.enUS)
+        for language in AppLanguage.allCases {
+            let strings = FeatureStrings.logitechMouse(language)
+            let all = [strings.title, strings.caption, strings.enableLabel, strings.searching, strings.noDevice,
+                       strings.asleep, strings.unsupported, strings.conflictFormat, strings.conflictUnknown,
+                       strings.notPermitted, strings.seized, strings.charging, strings.buttonsHeader,
+                       strings.gestureButton, strings.modeShiftButton, strings.hapticPanel,
+                       strings.bindFootnoteFormat, strings.dpiToggle, strings.wheelToggle,
+                       strings.ratchetLabel, strings.disengageLabel, strings.torqueLabel]
+            suite.expect(all.allSatisfy { !$0.isEmpty }, "\(language) has every Logitech mouse string")
+            suite.expect(strings.conflictFormat.components(separatedBy: "%@").count
+                            == english.conflictFormat.components(separatedBy: "%@").count
+                            && strings.bindFootnoteFormat.components(separatedBy: "%@").count == 2,
+                         "\(language) keeps the Logitech placeholders")
+        }
+
+        let staleBluetooth = PeripheralBatteryDevice(id: "bt:mx", name: "MX Master 4", percent: 70, kind: .mouse)
+        let receiver = PeripheralBatteryDevice(id: "logitech-hidpp:1:2", name: "MX Master 4", percent: 100, kind: .mouse)
+        let keyboard = PeripheralBatteryDevice(id: "bt:kb", name: "MX Keys", percent: 50, kind: .keyboard)
+        let merged = PeripheralBatterySampler.uniqueDevices(from: [staleBluetooth, keyboard, receiver], preferring: [receiver])
+        suite.expect(merged.count == 2 && merged.contains(receiver) && merged.contains(keyboard),
+                     "the receiver's HID++ reading replaces a stale Bluetooth copy of the same mouse")
+        suite.expect(PeripheralBatterySampler.uniqueDevices(from: [staleBluetooth, keyboard]).count == 2,
+                     "without a Logitech reading the list is unchanged")
+        suite.expect(LogitechBatterySnapshot.device(name: nil, battery: nil, key: "x") == nil
+                        && LogitechBatterySnapshot.device(name: "MX Master 4", battery: HIDPPBattery(percent: 40, level: .good, charging: false),
+                                                          key: "1:2")?.kind == .mouse,
+                     "only mice with a battery reading join the list")
+        suite.expect(LogitechControlSupport.isPointingDevice(receiverReport: [0x10, 0x02, 0x41, 0x10, 0x02, 0x42, 0xB0])
+                        && !LogitechControlSupport.isPointingDevice(receiverReport: [0x10, 0x01, 0x41, 0x10, 0x01, 0x6B, 0xB3]),
+                     "a mouse on the receiver is driven, a keyboard is left alone")
     }
 
     // MARK: Framing

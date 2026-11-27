@@ -83,6 +83,14 @@ enum DefaultsKey {
     static let mouseSpacesGestureFollowsDrag = "mouseSpacesGestureFollowsDrag" // the Space moves with the hand, the way natural scrolling does
     static let mouseClickDebounceEnabled = "mouseClickDebounceEnabled"
     static let mouseClickDebounceWindowMs = "mouseClickDebounceWindowMs"
+    static let logitechMouseEnabled = "logitechMouseEnabled"   // HID++ driver for Logitech mice (issues #4451, #2510)
+    static let logitechMouseControls = "logitechMouseControls" // [LogitechControl storage value] diverted into extra buttons
+    static let logitechMouseDPIEnabled = "logitechMouseDPIEnabled"
+    static let logitechMouseDPI = "logitechMouseDPI"
+    static let logitechMouseWheelEnabled = "logitechMouseWheelEnabled" // SmartShift ratchet settings are written to the mouse
+    static let logitechMouseRatchet = "logitechMouseRatchet"
+    static let logitechMouseFreeSpinThreshold = "logitechMouseFreeSpinThreshold" // 1...50, SmartShift auto-disengage
+    static let logitechMouseRatchetForce = "logitechMouseRatchetForce"           // 1...100, SmartShift torque
     static let superKeyEnabled = "superKeyEnabled"        // chosen key holds the configured modifiers (issue #330)
     static let superKeySource = "superKeySource"           // SuperKeySource raw value
     static let superKeyModifiers = "superKeyModifiers"     // GlobalShortcutModifiers storage tokens
@@ -1313,6 +1321,14 @@ enum Defaults {
         DefaultsKey.mouseSpacesGestureFollowsDrag: false,
         DefaultsKey.mouseClickDebounceEnabled: false,
         DefaultsKey.mouseClickDebounceWindowMs: defaultMouseClickDebounceWindowMs,
+        DefaultsKey.logitechMouseEnabled: false,
+        DefaultsKey.logitechMouseControls: LogitechControl.defaultStorage,
+        DefaultsKey.logitechMouseDPIEnabled: false,
+        DefaultsKey.logitechMouseDPI: 1_000,
+        DefaultsKey.logitechMouseWheelEnabled: false,
+        DefaultsKey.logitechMouseRatchet: true,
+        DefaultsKey.logitechMouseFreeSpinThreshold: 10,
+        DefaultsKey.logitechMouseRatchetForce: 75,
         DefaultsKey.superKeyEnabled: false,
         DefaultsKey.superKeySource: SuperKeySource.capsLock.rawValue,
         DefaultsKey.superKeyModifiers: SuperKeySupport.defaultModifierStorageValue,

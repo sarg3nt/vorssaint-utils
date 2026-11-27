@@ -418,6 +418,13 @@ enum SettingsDirectory {
                                          [FeatureStrings.mouseClickDebounce(language).title,
                                           FeatureStrings.mouseClickDebounce(language).windowLabel,
                                           "debounce"]),
+                                        (.logitechMouse,
+                                         [FeatureStrings.logitechMouse(language).title,
+                                          FeatureStrings.logitechMouse(language).gestureButton,
+                                          FeatureStrings.logitechMouse(language).hapticPanel,
+                                          FeatureStrings.logitechMouse(language).dpiToggle,
+                                          FeatureStrings.logitechMouse(language).ratchetLabel,
+                                          "Logitech", "MX Master", "HID++", "Bolt", "DPI", "SmartShift"]),
                                        ]),
                 SettingsDirectoryItem(page: .switcher, title: s.tabSwitcher, icon: "rectangle.on.rectangle",
                                        featureKeywords: [

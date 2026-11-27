@@ -94,6 +94,10 @@ extension AppFeature {
              .mouseNavigation, .mouseButtonShortcuts, .mouseClickDebounce,
              .dockPreview, .dockClick, .shelf:
             return .mouse
+        // The mouse sends a report only when a diverted control is pressed,
+        // the battery changes or the link comes back; nothing polls between.
+        case .logitechMouse:
+            return .idle
         case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock:
             return .keyboard
         // The switcher's tap also takes clicks and scrolls, and the Super key

@@ -504,6 +504,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/LogitechHIDPP/LogitechControlSupport.swift
         Sources/Vorssaint/Services/LogitechHIDPP/LogitechDeviceSession.swift
         Sources/Vorssaint/Core/MouseClickDebounceStrings.swift
+        Sources/Vorssaint/Core/LogitechMouseStrings.swift
         Sources/Vorssaint/Core/MouseExceptionStrings.swift
         Sources/Vorssaint/Core/ClipboardIgnoredAppsStrings.swift
         Sources/Vorssaint/Core/ClipboardRetentionStrings.swift
