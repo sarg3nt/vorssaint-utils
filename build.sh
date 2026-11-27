@@ -500,6 +500,9 @@ if (( TEST )); then
         Sources/Vorssaint/Services/WindowServerSupport.swift
         Sources/Vorssaint/Services/WindowMaximizerSupport.swift
         Sources/Vorssaint/Core/MouseButtonStrings.swift
+        Sources/Vorssaint/Services/LogitechHIDPP/HIDPPSupport.swift
+        Sources/Vorssaint/Services/LogitechHIDPP/LogitechControlSupport.swift
+        Sources/Vorssaint/Services/LogitechHIDPP/LogitechDeviceSession.swift
         Sources/Vorssaint/Core/MouseClickDebounceStrings.swift
         Sources/Vorssaint/Core/MouseExceptionStrings.swift
         Sources/Vorssaint/Core/ClipboardIgnoredAppsStrings.swift
