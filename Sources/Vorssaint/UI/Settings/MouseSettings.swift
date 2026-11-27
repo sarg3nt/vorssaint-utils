@@ -47,6 +47,7 @@ struct MouseSettings: View {
     @AppStorage(DefaultsKey.middleClickEnabled) private var middleClickEnabled = false
     @AppStorage(DefaultsKey.middleClickTapFingers) private var middleClickTapFingers = 0
     @AppStorage(DefaultsKey.mouseClickDebounceEnabled) private var mouseClickDebounceEnabled = false
+    @AppStorage(DefaultsKey.logitechMouseEnabled) private var logitechMouseEnabled = false
     @AppStorage(DefaultsKey.mouseClickDebounceWindowMs) private var mouseClickDebounceWindow =
         Defaults.defaultMouseClickDebounceWindowMs
     @State private var smoothScrollMoreOptionsExpanded = false
@@ -105,6 +106,9 @@ struct MouseSettings: View {
                 if AppFeature.mouseButtonShortcuts.isAvailable {
                     MouseButtonShortcutsSection()
                 }
+                if AppFeature.logitechMouse.isAvailable {
+                    LogitechMouseSection()
+                }
                 if AppFeature.mouseClickDebounce.isAvailable {
                     clickDebounceCard
                         .settingsSectionAnchor(.mouseClickDebounce, cornerRadius: 16)
@@ -134,7 +138,7 @@ struct MouseSettings: View {
     /// The mouse features on this page, in page order, for the legend.
     private var legendFeatures: [AppFeature] {
         [.scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .scrollSpeed, .mouseAcceleration,
-         .mouseNavigation, .mouseButtonShortcuts, .mouseClickDebounce, .middleClick]
+         .mouseNavigation, .mouseButtonShortcuts, .logitechMouse, .mouseClickDebounce, .middleClick]
             .filter(\.isAvailable)
     }
 
@@ -153,6 +157,7 @@ struct MouseSettings: View {
         case .mouseNavigation: return mouseNavigationEnabled
         case .mouseButtonShortcuts: return mouseButtonShortcutsEnabled || spacesEnabled
         case .mouseClickDebounce: return mouseClickDebounceEnabled
+        case .logitechMouse: return logitechMouseEnabled
         case .middleClick: return middleClickEnabled
         default: return false
         }

@@ -114,6 +114,7 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 - **Scroll sideways while holding a key.** Turn vertical wheel movement into horizontal scrolling while holding a chosen key.
 - **Side buttons.** Use mouse Back and Forward buttons in Finder, browsers and compatible apps.
 - **Mouse button shortcuts.** Assign keys to extra buttons and side wheels, or use button-drag gestures for Spaces and Mission Control.
+- **Logitech mice.** Use the gesture, wheel mode and haptic buttons of Logitech MX mice as extra buttons, set DPI and the ratchet wheel, and see the battery through a Bolt receiver or Bluetooth, without Logi Options+.
 - **Middle click.** Turn a three-finger trackpad press into a middle click.
 - **Apps to leave alone.** Exclude chosen apps from mouse enhancements.
 - **Extra click filter.** Ignore accidental rapid clicks from worn mouse buttons without delaying normal clicks.
