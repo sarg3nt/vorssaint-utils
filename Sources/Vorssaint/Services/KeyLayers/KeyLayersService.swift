@@ -110,14 +110,6 @@ final class KeyLayersService: ObservableObject {
             status = .needsAccessibility
             return
         }
-        // Like the Super Key, layers pause while a selected app is open at all,
-        // not only in front: the layer key is remapped for the whole system,
-        // and rewriting the table on every app switch would race the typing.
-        if syncExceptionMonitoring(enabled: true) {
-            stop()
-            status = .pausedForApplication
-            return
-        }
         let superKeyOn = AppFeature.superKey.isAvailable && defaults.bool(forKey: DefaultsKey.superKeyEnabled)
         var configuration = KeyLayerStorage.load(from: defaults)
         // The Super Key's own key is never a layer key while it is on: it owns
@@ -131,6 +123,14 @@ final class KeyLayersService: ObservableObject {
             }
         }
         superKeyConflicts = conflicts
+        // Paused for an app only after the conflicts are known: they describe
+        // the configuration, so the page shows them whether or not layers run.
+        if syncExceptionMonitoring(enabled: true) {
+            stop()
+            superKeyConflictKeys = conflicts
+            status = .pausedForApplication
+            return
+        }
         if superKeyConflictKeys != conflicts { superKeyConflictKeys = conflicts }
         // Widen while the Super Key's mapping may still be in the table, not
         // just while its switch is on: it refuses to clear over keyboards
