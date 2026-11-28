@@ -608,9 +608,14 @@ Implemented on `feature/keyboard-layers`. Everything below compiles and the `key
 | Table cleaned on quit                                     | Pass   | All four keyboards report an empty `UserKeyMapping`                                                                                                         |
 | Import of the Q11 export (layer 1)                        | Pass   | Layer drew as on the Keychron                                                                                                                               |
 | Caps + J / L → Left / Right                               | Pass   |                                                                                                                                                             |
-| Shift + Caps + J selects; Caps + S (Home), Caps + O (End) | Fixed  | Failed at first: rewriting the key code in place kept the original key's identity. Fixed in `f4c1e285` by posting a fresh event; retest pending             |
+| Shift + Caps + J selects; Caps + S (Home), Caps + O (End) | Pass   | Failed at first: rewriting the key code in place kept the original key's identity. Fixed in `f4c1e285` by posting a fresh event; retested and passing       |
 | Long hold (20 s+) keeps the layer                         | Pass   | Failed at first: the lost-release watchdog polled `CGEventSource.keyState`, which never reports the swallowed layer key as down. Poll removed in `72b7ffb1` |
 | Right Option as the layer key                             | Pass   |                                                                                                                                                             |
+| Shift pressed during Caps + J autorepeat starts selecting | Pass   |                                                                                                                                                             |
+| Q11 plugged in, scope "Built-in keyboard"                 | Pass   | Q11's own Caps and firmware layer unaffected                                                                                                                |
+| `killall -9` cleanup                                      | Pass   | The crash guard removed the Caps → F20 entry                                                                                                                |
+| Blank unset keys, Restore normal keys, Clear layer        | Pass   |                                                                                                                                                             |
+| Secure Input warning                                      | Fixed  | Never appeared: the page didn't register with `SecureInputMonitor`, so it never polled. Fixed in `b05ca36b`; retest pending                                 |
 
 ### Notes for the PR
 
