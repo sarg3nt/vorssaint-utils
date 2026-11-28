@@ -222,6 +222,13 @@ enum KeyLayerEngineTests {
         suite.expect(e.handle(.keyUp(keyCode: j)) == [.rewrite(keyCode: left, flags: [.shift])],
                      "release order: trigger up before mapped key up still ends the output")
 
+        var lost = engine([navLayer()])
+        _ = lost.handle(.triggerDown(layerID: nav, flags: [], timestamp: 0))
+        _ = lost.handle(.triggerDown(layerID: nav, flags: [], timestamp: 5_000 * ms))
+        suite.expect(lost.activeLayerIDs == [nav], "a second layer-key down after a lost release keeps the layer")
+        _ = lost.handle(.triggerUp(layerID: nav, timestamp: 6_000 * ms))
+        suite.expect(lost.activeLayerIDs.isEmpty, "and its release ends the hold, healing the lost one")
+
         var early = engine([navLayer()])
         _ = down(&early, j)
         _ = early.handle(.triggerDown(layerID: nav, flags: [], timestamp: 0))

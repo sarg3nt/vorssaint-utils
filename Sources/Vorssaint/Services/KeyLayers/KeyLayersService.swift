@@ -74,7 +74,6 @@ final class KeyLayersService: ObservableObject {
     private var superKeyConflicts: Set<UInt16> = []
     private var mappingPendingTap = false
     private var wakeObserver: NSObjectProtocol?
-    private var holdWatchdogs: [UInt16: DispatchWorkItem] = [:]
     private var keyboardRetry: DispatchWorkItem?
 
     /// Writes happen off main, in order. `mappingGuard` is touched only there.
@@ -133,7 +132,6 @@ final class KeyLayersService: ObservableObject {
                 return releases
             }
             perform(releases)
-            cancelWatchdogs()
             appliedConfiguration = configuration
         }
         startTap()
@@ -160,7 +158,6 @@ final class KeyLayersService: ObservableObject {
         keyboardRetry?.cancel()
         keyboardRetry = nil
         mappingPendingTap = false
-        cancelWatchdogs()
         stopTap()
         lifecycleLock.withLock { mappingGeneration &+= 1 }
         let releases = stateLock.withLock { () -> [KeyLayerEngine.Decision] in
@@ -450,13 +447,6 @@ final class KeyLayersService: ObservableObject {
                 }
             }
         }
-        if let layerID = result.trigger, !isRepeat {
-            if type == .keyDown {
-                DispatchQueue.main.async { [weak self] in self?.armHoldWatchdog(keyCode: keyCode, layerID: layerID) }
-            } else if type == .keyUp {
-                DispatchQueue.main.async { [weak self] in self?.cancelWatchdog(keyCode: keyCode) }
-            }
-        }
 
         var outcome: Unmanaged<CGEvent>? = Unmanaged.passUnretained(event)
         for (index, decision) in result.decisions.enumerated() {
@@ -533,54 +523,16 @@ final class KeyLayersService: ObservableObject {
     private func resetEngine() {
         let releases = stateLock.withLock { engine.reset() }
         perform(releases)
-        cancelWatchdogs()
     }
 
     // MARK: - Lost releases
 
-    /// A layer key arrives as a function key that does not autorepeat, so a
-    /// lost key-up cannot be noticed from events. While one is held its real
-    /// state is polled; found up, that one layer key is released as if its
-    /// key-up had arrived. Locked and other held layers are left alone.
-    private func armHoldWatchdog(keyCode: UInt16, layerID: UUID) {
-        holdWatchdogs[keyCode]?.cancel()
-        let check = DispatchWorkItem { [weak self] in
-            // Read off the main thread, like the Super Key: keyState reaches the
-            // window server over a lock the main run loop has to service, and
-            // on main it can block or answer "up" for a key that is held. Only
-            // `.hidSystemState` reflects the remapped layer key.
-            DispatchQueue.global(qos: .userInitiated).async {
-                let down = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(keyCode))
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.holdWatchdogs[keyCode] != nil else { return }
-                    if down {
-                        self.armHoldWatchdog(keyCode: keyCode, layerID: layerID)
-                        return
-                    }
-                    self.holdWatchdogs[keyCode] = nil
-                    self.logger.notice("Layer key \(keyCode) found up with no release; ending its hold")
-                    let now = DispatchTime.now().uptimeNanoseconds
-                    let decisions = self.stateLock.withLock {
-                        self.engine.handle(.triggerUp(layerID: layerID, timestamp: now))
-                    }
-                    self.perform(decisions)
-                }
-            }
-        }
-        holdWatchdogs[keyCode] = check
-        let firstRepeat = NSEvent.keyRepeatDelay
-        let interval = firstRepeat.isFinite && firstRepeat > 0 ? min(30, max(3, firstRepeat * 2)) : 3
-        DispatchQueue.main.asyncAfter(deadline: .now() + interval, execute: check)
-    }
-
-    private func cancelWatchdog(keyCode: UInt16) {
-        holdWatchdogs.removeValue(forKey: keyCode)?.cancel()
-    }
-
-    private func cancelWatchdogs() {
-        holdWatchdogs.values.forEach { $0.cancel() }
-        holdWatchdogs = [:]
-    }
+    // A lost layer-key release is not polled for. The layer key arrives as a
+    // function key this tap swallows, so `CGEventSource.keyState` never sees
+    // it down and a poll ended every hold a few seconds in (hardware test,
+    // 2026-11-28). A lost release instead heals on the next press of that
+    // key: the engine ignores the second down and ends the hold on its up.
+    // Sleep, a disabled tap and a stopped feature reset the engine outright.
 
     // MARK: - Caps Lock
 
