@@ -405,6 +405,7 @@ final class KeyLayersService: ObservableObject {
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            logger.notice("Keyboard Layers tap was disabled (\(type == .tapDisabledByTimeout ? "timeout" : "user input")); re-enabling")
             if let tap = lifecycleLock.withLock({ tap }), SessionActivity.shared.isActive {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
@@ -544,17 +545,27 @@ final class KeyLayersService: ObservableObject {
     private func armHoldWatchdog(keyCode: UInt16, layerID: UUID) {
         holdWatchdogs[keyCode]?.cancel()
         let check = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            if CGEventSource.keyState(.hidSystemState, key: CGKeyCode(keyCode)) {
-                self.armHoldWatchdog(keyCode: keyCode, layerID: layerID)
-                return
+            // Read off the main thread, like the Super Key: keyState reaches the
+            // window server over a lock the main run loop has to service, and
+            // on main it can block or answer "up" for a key that is held. Only
+            // `.hidSystemState` reflects the remapped layer key.
+            DispatchQueue.global(qos: .userInitiated).async {
+                let down = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(keyCode))
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.holdWatchdogs[keyCode] != nil else { return }
+                    if down {
+                        self.armHoldWatchdog(keyCode: keyCode, layerID: layerID)
+                        return
+                    }
+                    self.holdWatchdogs[keyCode] = nil
+                    self.logger.notice("Layer key \(keyCode) found up with no release; ending its hold")
+                    let now = DispatchTime.now().uptimeNanoseconds
+                    let decisions = self.stateLock.withLock {
+                        self.engine.handle(.triggerUp(layerID: layerID, timestamp: now))
+                    }
+                    self.perform(decisions)
+                }
             }
-            self.holdWatchdogs[keyCode] = nil
-            let now = DispatchTime.now().uptimeNanoseconds
-            let decisions = self.stateLock.withLock {
-                self.engine.handle(.triggerUp(layerID: layerID, timestamp: now))
-            }
-            self.perform(decisions)
         }
         holdWatchdogs[keyCode] = check
         let firstRepeat = NSEvent.keyRepeatDelay

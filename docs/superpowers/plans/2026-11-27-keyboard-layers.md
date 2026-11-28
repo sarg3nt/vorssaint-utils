@@ -225,7 +225,7 @@ Benchmarks: Keychron Launcher and VIA/Vial (what Dave already uses, screenshot i
 
 Behaviour:
 
-- **Layer tabs** are coloured chips. The colour is reused on the trigger key, the HUD and the menu. `+` adds a layer and opens its trigger sheet immediately ("Press the key to hold for this layer"), because a layer with no trigger is useless. Right-click a tab to rename, recolour, duplicate or delete it.
+- **Layer tabs** are coloured chips. The colour is rJJJeused on the trigger key, the HUD and the menu. `+` adds a layer and opens its trigger sheet immediately ("Press the key to hold for this layer"), because a layer with no trigger is useless. Right-click a tab to rename, recolour, duplicate or delete it.
 - **Header line** is one sentence describing how the layer works, and every part of it is a control. Click "hold ⇪ Caps Lock" to change the key or the mode, "built-in keyboard" to change the scope, "tap: nothing" to change the tap action.
 - **Keys:** assigned keys show their output legend in the layer colour (←, ⇞, ⌘⌥←, 🔊). Normal keys show a dim ▽ with the base legend faintly underneath. Blank keys are empty caps. The layer key has a filled badge.
 - **Click a key → `KeyAssignmentPopover`:**
