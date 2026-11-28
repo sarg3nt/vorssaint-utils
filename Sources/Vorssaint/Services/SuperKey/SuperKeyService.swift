@@ -153,12 +153,11 @@ final class SuperKeyService: ObservableObject {
         // Keyboard Layers reads this switch and key: a layer key can't be the
         // Super Key's own key, and layer keys widen to every keyboard while it
         // runs. Every path that changes either comes through here.
-        // Layers go first and their table write finishes before this one is
-        // queued, so the Super Key never reads keyboards that still differ by
-        // layer keys about to widen.
+        // Layers sync first, so their table write is queued ahead of this
+        // one's (the mapping queue then waits for it; see
+        // `waitForLayerMappingWrites`).
         if AppFeature.keyboardLayers.isAvailable {
             KeyLayersService.shared.syncWithPreferences()
-            KeyLayersService.shared.waitForPendingMapping()
         }
         let defaults = UserDefaults.standard
         let action = SuperKeySoloAction.sanitized(
@@ -207,6 +206,15 @@ final class SuperKeyService: ObservableObject {
     func suspend() {
         syncExceptionMonitoring(enabled: false)
         stop(synchronously: true)
+    }
+
+    /// Lets Keyboard Layers' queued table writes finish first, so this write
+    /// never reads keyboards that still differ by layer keys about to widen.
+    /// Mapping queue only: waiting on main would deadlock, because a layers
+    /// write saves a preference, and that notifies observers on main.
+    private func waitForLayerMappingWrites() {
+        guard AppFeature.keyboardLayers.isAvailable else { return }
+        KeyLayersService.shared.waitForPendingMapping()
     }
 
     /// Layer keys stay widened to every keyboard while this mapping may be in
@@ -509,6 +517,7 @@ final class SuperKeyService: ObservableObject {
             } else {
                 // Keyboard Layers edits the same table; one lock keeps either
                 // feature from writing back an entry the other just removed.
+                self.waitForLayerMappingWrites()
                 result = HIDMappingTableLock.withLock {
                     self.performMapping(enabled, source: source, ownedSource: ownedSource,
                                         generation: generation)

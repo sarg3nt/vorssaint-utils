@@ -67,7 +67,10 @@ struct KeyLayersSettings: View {
                 }
             }
             if enabled {
-                MouseExceptionsList(scope: .keyLayers)
+                // Its own always-open section, laid out like Quit on close's.
+                Section(l10n.s.autoQuitExceptionsTitle) {
+                    MouseExceptionsList(scope: .keyLayers, collapsible: false)
+                }
             }
         }
         .formStyle(.grouped)

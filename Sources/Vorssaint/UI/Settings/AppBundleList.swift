@@ -28,6 +28,9 @@ struct AppBundleList<Accessory: View>: View {
     let onAdd: (String) -> Void
     let onRemove: (String) -> Void
     let accessory: (String) -> Accessory
+    /// False draws the rows straight into the enclosing section, always open,
+    /// for a page whose list is its own section (like Quit on close's).
+    let collapsible: Bool
 
     @State private var isExpanded: Bool
     @State private var showingAppPicker = false
@@ -41,7 +44,9 @@ struct AppBundleList<Accessory: View>: View {
          acceptsExecutables: Bool = false,
          onAdd: @escaping (String) -> Void,
          onRemove: @escaping (String) -> Void,
+         collapsible: Bool = true,
          @ViewBuilder accessory: @escaping (String) -> Accessory) {
+        self.collapsible = collapsible
         self.title = title
         self.caption = caption
         self.addTitle = addTitle
@@ -56,7 +61,32 @@ struct AppBundleList<Accessory: View>: View {
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
+        Group {
+            if collapsible {
+                DisclosureGroup(isExpanded: $isExpanded) {
+                    rows
+                } label: {
+                    HStack {
+                        Text(title)
+                        Spacer()
+                        if !bundleIDs.isEmpty {
+                            Text("\(bundleIDs.count)")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                }
+            } else {
+                rows
+            }
+        }
+        .sheet(isPresented: $showingAppPicker) {
+            appPickerSheet
+        }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
             ForEach(sortedBundleIDs, id: \.self) { bundleID in
                 HStack(spacing: 9) {
                     Image(nsImage: InstalledApps.icon(for: bundleID))
@@ -112,20 +142,6 @@ struct AppBundleList<Accessory: View>: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            HStack {
-                Text(title)
-                Spacer()
-                if !bundleIDs.isEmpty {
-                    Text("\(bundleIDs.count)")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            }
-        }
-        .sheet(isPresented: $showingAppPicker) {
-            appPickerSheet
-        }
     }
 
     private var sortedBundleIDs: [String] {
@@ -179,7 +195,8 @@ extension AppBundleList where Accessory == EmptyView {
          reachesEveryApp: Bool = false,
          acceptsExecutables: Bool = false,
          onAdd: @escaping (String) -> Void,
-         onRemove: @escaping (String) -> Void) {
+         onRemove: @escaping (String) -> Void,
+         collapsible: Bool = true) {
         self.init(title: title,
                   caption: caption,
                   addTitle: addTitle,
@@ -189,6 +206,7 @@ extension AppBundleList where Accessory == EmptyView {
                   acceptsExecutables: acceptsExecutables,
                   onAdd: onAdd,
                   onRemove: onRemove,
+                  collapsible: collapsible,
                   accessory: { _ in EmptyView() })
     }
 }

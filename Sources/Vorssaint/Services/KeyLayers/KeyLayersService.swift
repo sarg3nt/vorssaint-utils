@@ -162,9 +162,12 @@ final class KeyLayersService: ObservableObject {
         observeWake()
     }
 
-    /// Blocks until every queued table write has finished. The Super Key calls
-    /// this so its own write reads the table after ours.
+    /// Blocks until every queued table write has finished. The Super Key's
+    /// mapping queue calls this so its write reads the table after ours.
+    /// Never call it on main: a write here saves a preference, which notifies
+    /// observers on main and waits for them, so main waiting here deadlocks.
     func waitForPendingMapping() {
+        dispatchPrecondition(condition: .notOnQueue(.main))
         mappingQueue.sync {}
     }
 
