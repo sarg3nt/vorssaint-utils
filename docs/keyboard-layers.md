@@ -14,7 +14,7 @@ A new setup starts with one empty layer on Caps Lock, which only applies to the 
 
 ## The editor
 
-The page draws your keyboard with the selected layer's keys on it, one tab per layer.
+The page draws your Mac's own keyboard (US, European or Japanese layout) with the selected layer's keys on it, one tab per layer. Keys show what they type in your current input source, so a French or Dvorak keyboard shows its own letters. Switching input sources changes the labels, never the layer: layers belong to physical keys.
 
 | On the drawing    | Meaning                                                         |
 | ----------------- | --------------------------------------------------------------- |
@@ -41,6 +41,18 @@ Each layer has its own settings:
 - **Turns on.** Choose **While held** (the default), **While held; double-tap to lock**, or **Tap to toggle**.
 - **Keyboards.** Choose **Built-in keyboard** (the default), **All keyboards** or **External keyboards**. Keep a keyboard whose firmware already has layers out of scope, so its layers are not applied twice.
 - **Tapped on its own.** What a quick tap of the layer key sends: nothing (the default), Escape, Return, Tab, Delete or Space. With Caps Lock as the layer key, Shift + Caps Lock still turns real Caps Lock on and off.
+- **Other keys add.** Modifiers added to every key the layer leaves normal while the layer is on. Turn on ⌃⌥⇧⌘ and the layer key doubles as a "Hyper" key: J is still Left Arrow, but T becomes ⌃⌥⇧⌘T.
+
+## Apps to leave alone
+
+Add apps to the list at the bottom of the page and layers pause while any of them is open, even in the background. Every key then works normally. This is for games that bind Caps Lock or the right-hand modifiers, and for remote desktop and virtual machine apps that should get your keys untouched. It works like the Super Key's list. The page shows when layers are paused for an app.
+
+## Sharing a key with the Super Key
+
+The Super Key and a layer both default to Caps Lock. If the Super Key is on and uses a layer's key, the Super Key keeps it and the layer's settings show two buttons:
+
+- **Use it for this layer** turns the Super Key off and gives the key to the layer.
+- **Use it for both** does the same, then sets the layer's **Other keys add** to the Super Key's modifiers. Keys on the layer send their layer output, and every other key gets the Super Key's modifiers.
 
 ## Locked layers
 
@@ -75,7 +87,7 @@ Pick the layer to import. Vorssaint works out which physical key each position i
 ## Limits
 
 - **Secure Input.** While a password field, Terminal's Secure Keyboard Entry or another app has Secure Input on, macOS hides keystrokes from Vorssaint and layers pause. The page says which app is holding it.
-- **The Super Key.** The Super Key and a layer can't share a key. While the Super Key is on, layer keys apply to every keyboard.
+- **The Super Key.** The Super Key and a layer can't both be on for one key; see [Sharing a key with the Super Key](#sharing-a-key-with-the-super-key). While the Super Key is on, layer keys apply to every keyboard.
 - **Other key remappers.** Karabiner-Elements or `hidutil` mappings of your own can clash. A layer key that something else already maps is refused, and the page says so.
 - **Layer keys are spare function keys under the hood.** Vorssaint turns each layer key into F20, F19, F17 and so on, and takes them out again when the feature is turned off, the app quits or the app crashes. A keyboard with physical F13–F20 keys can trigger a layer from those keys.
 

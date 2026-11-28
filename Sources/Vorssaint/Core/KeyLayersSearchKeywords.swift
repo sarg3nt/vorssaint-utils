@@ -9,6 +9,6 @@ extension KeyLayersStrings {
         [enableToggle, addLayer, deleteLayer, layerName, layerKey, mode, modeHold, modeHoldLock, modeToggle,
          scope, scopeBuiltIn, scopeAll, scopeExternal, tapAction, tapNothing, legendNormal, legendBlank,
          legendAssigned, blankUnset, restoreNormal, clearLayer, importButton, importTitle, presets, presetIJKL,
-         presetHJKL, topRowNote, tryIt]
+         presetHJKL, topRowNote, tryIt, unsetModifiersLabel, takeOverButton, combineButton]
     }
 }

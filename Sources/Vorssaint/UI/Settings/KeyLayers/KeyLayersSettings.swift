@@ -236,6 +236,9 @@ struct KeyLayersSettings: View {
         if let keyCode = layer.wrappedValue.trigger?.keyCode, KeyLayerKeys.isLeftModifier(keyCode) {
             Text(text.leftModifierWarning).font(.caption).foregroundStyle(.orange)
         }
+        if let keyCode = layer.wrappedValue.trigger?.keyCode, service.superKeyConflictKeys.contains(keyCode) {
+            superKeyConflict(keyCode: keyCode)
+        }
         Picker(text.mode, selection: layer.mode) {
             Text(text.modeHold).tag(LayerMode.hold)
             Text(text.modeHoldLock).tag(LayerMode.holdDoubleTapToLock)
@@ -247,6 +250,7 @@ struct KeyLayersSettings: View {
             Text(text.scopeExternal).tag(LayerDeviceScope.external)
         }
         .disabled(layer.wrappedValue.trigger == nil)
+        unsetModifiersRow(layer)
         if layer.wrappedValue.mode != .toggle {
             Picker(text.tapAction, selection: tapActionBinding(layer)) {
                 Text(text.tapNothing).tag(UInt16?.none)
@@ -262,6 +266,50 @@ struct KeyLayersSettings: View {
                 configuration.layers.removeAll { $0.id == id }
                 selectedLayerID = configuration.layers.first?.id
             }
+        }
+    }
+
+    /// The Super Key already owns this layer key. Offer it to the layer alone
+    /// or to both, with the Super Key's modifiers riding on unset keys.
+    private func superKeyConflict(keyCode: UInt16) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(String(format: text.superKeyConflictFormat, KeyLayerKeys.names[keyCode]?.name ?? ""),
+                  systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            HStack {
+                Button(text.takeOverButton) { KeyLayersService.shared.takeKeyFromSuperKey(combine: false) }
+                Button(text.combineButton) {
+                    KeyLayersService.shared.takeKeyFromSuperKey(combine: true)
+                    configuration = KeyLayerStorage.load(from: .standard)
+                }
+            }
+            .controlSize(.small)
+            Text(text.combineCaption).font(.caption).foregroundStyle(.secondary)
+        }
+        .font(.caption)
+    }
+
+    /// Modifiers added to every key the layer leaves normal: the layer key
+    /// doubling as a Super Key.
+    @ViewBuilder
+    private func unsetModifiersRow(_ layer: Binding<KeyLayer>) -> some View {
+        LabeledContent(text.unsetModifiersLabel) {
+            HStack(spacing: 4) {
+                ForEach([(GlobalShortcutModifiers.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")],
+                        id: \.1) { modifier, symbol in
+                    Toggle(symbol, isOn: Binding(
+                        get: { layer.wrappedValue.unsetKeyModifiers.contains(modifier) },
+                        set: { on in
+                            if on { layer.wrappedValue.unsetKeyModifiers.insert(modifier) }
+                            else { layer.wrappedValue.unsetKeyModifiers.remove(modifier) }
+                        }
+                    ))
+                    .toggleStyle(.button)
+                }
+            }
+        }
+        if !layer.wrappedValue.unsetKeyModifiers.isEmpty {
+            Text(text.unsetModifiersCaption).font(.caption).foregroundStyle(.secondary)
         }
     }
 

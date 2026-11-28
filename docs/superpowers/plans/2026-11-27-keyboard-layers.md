@@ -598,7 +598,12 @@ Implemented on `feature/keyboard-layers`. Everything below compiles and the `key
 - **Super Key on the same key:** while the Super Key is on, a layer whose key is the Super Key's key loses that key, and the page shows the conflict. There is no "take it over" button yet (Task 11 partial).
 - **ISO/JIS diagrams not drawn:** the editor draws a MacBook ANSI board. Other layouts work, but draw as ANSI.
 - **Done after hardware testing:** the user guide `docs/keyboard-layers.md` (linked from the README and the Permissions page). A locked-layer pill (`UI/KeyLayerHUD.swift`; it follows `hudMode`, which has no Settings control yet and defaults to locked layers only). A **Keyboard Layers** submenu in the status-item right-click menu that locks or unlocks a layer.
-- **Not done:** app exceptions (M8), live legends via `UCKeyTranslate` (D1; legends are US), ISO and JIS drawings, a Super Key "take it over" button, and typing keys as layer keys (Task 12).
+- **Done in round 3 (Dave chose items 1–4):**
+  - Per-app pauses: a `MouseExceptionScope.keyLayers` list, with the Super Key's "while open" semantics.
+  - Input-source legends via `UCKeyTranslate` (`KeyLegends.swift`).
+  - ISO and JIS drawings, picked by `KBGetLayoutType`.
+  - Super Key hand-over: "Use it for this layer" and "Use it for both", plus an "Other keys add" row for `unsetKeyModifiers`.
+- **Dropped by Dave:** typing keys (Space, letters) as layer keys (Task 12).
 - **Free bonus:** QMK Configurator `keymap.json` (`"layers": [["KC_A", …]]`) parses through the VIA path.
 
 ### Hardware results (Dave, 2026-11-28, MacBook built-in keyboard)

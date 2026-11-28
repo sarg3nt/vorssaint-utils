@@ -43,6 +43,9 @@ final class KeyLayersService: ObservableObject {
     /// True while the Super Key is on, which widens every layer key to all
     /// keyboards (see `KeyLayerHIDMappingSupport.requests`).
     @Published private(set) var scopesWidenedForSuperKey = false
+    /// Layer keys taken from a layer because the Super Key is on and uses
+    /// that key. The page offers to hand the key over.
+    @Published private(set) var superKeyConflictKeys: Set<UInt16> = []
     /// The last physical key pressed, for the editor's live preview. Only
     /// published while something asked for it.
     @Published private(set) var lastPressedKeyCode: UInt16?
@@ -128,6 +131,7 @@ final class KeyLayersService: ObservableObject {
             }
         }
         superKeyConflicts = conflicts
+        if superKeyConflictKeys != conflicts { superKeyConflictKeys = conflicts }
         // Widen while the Super Key's mapping may still be in the table, not
         // just while its switch is on: it refuses to clear over keyboards
         // whose tables differ, so narrowing first would strand its key.
@@ -171,6 +175,25 @@ final class KeyLayersService: ObservableObject {
         perform(decisions)
     }
 
+    /// Gives the Super Key's key to the layers: the Super Key turns off. With
+    /// `combine`, each layer on that key adds the Super Key's modifiers to
+    /// the keys it leaves normal, so the one key still works as a Super Key.
+    func takeKeyFromSuperKey(combine: Bool) {
+        let defaults = UserDefaults.standard
+        if combine {
+            let keyCode = UInt16(SuperKeySource.sanitized(defaults.string(forKey: DefaultsKey.superKeySource)).keyCode)
+            let modifiers = SuperKeySupport.modifiers(from: defaults.string(forKey: DefaultsKey.superKeyModifiers))
+            var configuration = KeyLayerStorage.load(from: defaults)
+            for index in configuration.layers.indices where configuration.layers[index].trigger?.keyCode == keyCode {
+                configuration.layers[index].unsetKeyModifiers = modifiers
+            }
+            KeyLayerStorage.save(configuration, to: defaults)
+        }
+        defaults.set(false, forKey: DefaultsKey.superKeyEnabled)
+        // The Super Key's sync clears its mapping and then resyncs layers.
+        SuperKeyService.shared.syncWithPreferences()
+    }
+
     /// Quitting takes the mapping out on the spot.
     func suspend() {
         stop(synchronously: true)
@@ -195,6 +218,7 @@ final class KeyLayersService: ObservableObject {
         }
         enqueueClear(synchronously: synchronously)
         status = .off
+        superKeyConflictKeys = []
         activeLayerIDs = []
         lockedLayerIDs = []
         KeyLayerHUD.shared.update()

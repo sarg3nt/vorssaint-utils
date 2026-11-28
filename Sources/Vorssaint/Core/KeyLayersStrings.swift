@@ -72,6 +72,12 @@ struct KeyLayersStrings {
     let presets: String
     let presetIJKL: String
     let presetHJKL: String
+    let superKeyConflictFormat: String
+    let takeOverButton: String
+    let combineButton: String
+    let combineCaption: String
+    let unsetModifiersLabel: String
+    let unsetModifiersCaption: String
 }
 
 extension FeatureStrings {
@@ -159,7 +165,13 @@ extension KeyLayersStrings {
         tryIt: "Hold a layer key to try it.",
         presets: "Presets",
         presetIJKL: "Arrows on IJKL, with Home, End and page keys",
-        presetHJKL: "Arrows on HJKL (Vim)"
+        presetHJKL: "Arrows on HJKL (Vim)",
+        superKeyConflictFormat: "The Super Key uses %@, so this layer key does nothing while the Super Key is on.",
+        takeOverButton: "Use it for this layer",
+        combineButton: "Use it for both",
+        combineCaption: "Both buttons turn the Super Key off. “Use it for both” also has this layer add the Super Key’s modifiers to every key the layer leaves normal, so one key gives you the layer and the Super Key.",
+        unsetModifiersLabel: "Other keys add",
+        unsetModifiersCaption: "While the layer is on, keys it leaves normal also get these modifiers, so the layer key doubles as a Super Key."
     )
 
     static let ptBR = KeyLayersStrings(
@@ -224,7 +236,13 @@ extension KeyLayersStrings {
         tryIt: "Segure uma tecla de camada para testar.",
         presets: "Predefinições",
         presetIJKL: "Setas em IJKL, com Home, End e teclas de página",
-        presetHJKL: "Setas em HJKL (Vim)"
+        presetHJKL: "Setas em HJKL (Vim)",
+        superKeyConflictFormat: "A tecla super usa %@, então esta tecla de camada não faz nada enquanto a tecla super estiver ligada.",
+        takeOverButton: "Usar nesta camada",
+        combineButton: "Usar para ambos",
+        combineCaption: "Os dois botões desligam a tecla super. “Usar para ambos” também faz esta camada adicionar os modificadores da tecla super a todas as teclas que a camada deixa normais, assim uma só tecla oferece a camada e a tecla super.",
+        unsetModifiersLabel: "Outras teclas adicionam",
+        unsetModifiersCaption: "Enquanto a camada estiver ativa, as teclas que ela deixa normais também recebem estes modificadores, assim a tecla de camada funciona também como tecla super."
     )
 
     static let tr = KeyLayersStrings(
@@ -289,7 +307,13 @@ extension KeyLayersStrings {
         tryIt: "Denemek için bir katman tuşunu basılı tutun.",
         presets: "Hazır ayarlar",
         presetIJKL: "IJKL üzerinde oklar; Home, End ve sayfa tuşlarıyla",
-        presetHJKL: "HJKL üzerinde oklar (Vim)"
+        presetHJKL: "HJKL üzerinde oklar (Vim)",
+        superKeyConflictFormat: "Süper tuş %@ tuşunu kullanıyor, bu yüzden süper tuş açıkken bu katman tuşu hiçbir şey yapmaz.",
+        takeOverButton: "Bu katman için kullan",
+        combineButton: "İkisi için de kullan",
+        combineCaption: "İki düğme de süper tuşu kapatır. “İkisi için de kullan” ayrıca bu katmanın, normal bıraktığı her tuşa süper tuşun değiştiricilerini eklemesini sağlar; böylece tek bir tuş hem katmanı hem süper tuşu verir.",
+        unsetModifiersLabel: "Diğer tuşlara eklenir",
+        unsetModifiersCaption: "Katman açıkken normal bıraktığı tuşlar da bu değiştiricileri alır; böylece katman tuşu aynı zamanda süper tuş olarak çalışır."
     )
 
     static let ru = KeyLayersStrings(
@@ -354,7 +378,13 @@ extension KeyLayersStrings {
         tryIt: "Удерживайте клавишу слоя, чтобы попробовать.",
         presets: "Готовые наборы",
         presetIJKL: "Стрелки на IJKL, с Home, End и клавишами страниц",
-        presetHJKL: "Стрелки на HJKL (Vim)"
+        presetHJKL: "Стрелки на HJKL (Vim)",
+        superKeyConflictFormat: "Суперклавиша использует %@, поэтому эта клавиша слоя ничего не делает, пока включена суперклавиша.",
+        takeOverButton: "Использовать для слоя",
+        combineButton: "Использовать для обоих",
+        combineCaption: "Обе кнопки выключают суперклавишу. «Использовать для обоих» также заставляет этот слой добавлять модификаторы суперклавиши ко всем клавишам, которые слой оставляет обычными, — так одна клавиша даёт и слой, и суперклавишу.",
+        unsetModifiersLabel: "Другие клавиши добавляют",
+        unsetModifiersCaption: "Пока слой включён, клавиши, которые он оставляет обычными, тоже получают эти модификаторы, так что клавиша слоя заодно служит суперклавишей."
     )
 
     static let es = KeyLayersStrings(
@@ -419,7 +449,13 @@ extension KeyLayersStrings {
         tryIt: "Mantén pulsada una tecla de capa para probarlo.",
         presets: "Preajustes",
         presetIJKL: "Flechas en IJKL, con Inicio, Fin y teclas de página",
-        presetHJKL: "Flechas en HJKL (Vim)"
+        presetHJKL: "Flechas en HJKL (Vim)",
+        superKeyConflictFormat: "La tecla súper usa %@, así que esta tecla de capa no hace nada mientras la tecla súper está activada.",
+        takeOverButton: "Usarla para esta capa",
+        combineButton: "Usarla para ambas",
+        combineCaption: "Ambos botones desactivan la tecla súper. «Usarla para ambas» además hace que esta capa añada los modificadores de la tecla súper a todas las teclas que la capa deja normales, así una sola tecla te da la capa y la tecla súper.",
+        unsetModifiersLabel: "Otras teclas añaden",
+        unsetModifiersCaption: "Mientras la capa está activa, las teclas que deja normales también reciben estos modificadores, así la tecla de capa funciona también como tecla súper."
     )
 
     static let sk = KeyLayersStrings(
@@ -484,7 +520,13 @@ extension KeyLayersStrings {
         tryIt: "Podržte kláves vrstvy a vyskúšajte to.",
         presets: "Predvoľby",
         presetIJKL: "Šípky na IJKL, s klávesmi Home, End a stránkovania",
-        presetHJKL: "Šípky na HJKL (Vim)"
+        presetHJKL: "Šípky na HJKL (Vim)",
+        superKeyConflictFormat: "Super kláves používa %@, takže kým je super kláves zapnutý, tento kláves vrstvy nerobí nič.",
+        takeOverButton: "Použiť pre túto vrstvu",
+        combineButton: "Použiť pre oboje",
+        combineCaption: "Obe tlačidlá vypnú super kláves. „Použiť pre oboje“ navyše zariadi, že táto vrstva pridá modifikátory super klávesu ku každému klávesu, ktorý ponechá bežný, takže jeden kláves vám dá vrstvu aj super kláves.",
+        unsetModifiersLabel: "Ostatné klávesy pridajú",
+        unsetModifiersCaption: "Kým je vrstva zapnutá, klávesy, ktoré ponechá bežné, dostanú aj tieto modifikátory, takže kláves vrstvy slúži zároveň ako super kláves."
     )
 
     static let de = KeyLayersStrings(
@@ -549,7 +591,13 @@ extension KeyLayersStrings {
         tryIt: "Halte eine Ebenentaste, um es auszuprobieren.",
         presets: "Vorlagen",
         presetIJKL: "Pfeile auf IJKL, mit Pos1, Ende und Bildtasten",
-        presetHJKL: "Pfeile auf HJKL (Vim)"
+        presetHJKL: "Pfeile auf HJKL (Vim)",
+        superKeyConflictFormat: "Die Supertaste verwendet %@, daher bewirkt diese Ebenentaste nichts, solange die Supertaste aktiv ist.",
+        takeOverButton: "Für diese Ebene verwenden",
+        combineButton: "Für beides verwenden",
+        combineCaption: "Beide Schaltflächen schalten die Supertaste aus. „Für beides verwenden“ lässt diese Ebene außerdem die Sondertasten der Supertaste zu jeder Taste hinzufügen, die die Ebene normal lässt, sodass dir eine Taste die Ebene und die Supertaste gibt.",
+        unsetModifiersLabel: "Andere Tasten erhalten",
+        unsetModifiersCaption: "Solange die Ebene aktiv ist, erhalten Tasten, die sie normal lässt, auch diese Sondertasten, sodass die Ebenentaste zugleich als Supertaste dient."
     )
 
     static let fr = KeyLayersStrings(
@@ -614,7 +662,13 @@ extension KeyLayersStrings {
         tryIt: "Maintenez une touche de couche pour essayer.",
         presets: "Préréglages",
         presetIJKL: "Flèches sur IJKL, avec Début, Fin et touches de page",
-        presetHJKL: "Flèches sur HJKL (Vim)"
+        presetHJKL: "Flèches sur HJKL (Vim)",
+        superKeyConflictFormat: "La touche Super utilise %@, cette touche de couche ne fait donc rien tant que la touche Super est active.",
+        takeOverButton: "L’utiliser pour cette couche",
+        combineButton: "L’utiliser pour les deux",
+        combineCaption: "Les deux boutons désactivent la touche Super. «\u{00A0}L’utiliser pour les deux\u{00A0}» fait aussi en sorte que cette couche ajoute les modificateurs de la touche Super à chaque touche qu’elle laisse normale, si bien qu’une seule touche vous donne à la fois la couche et la touche Super.",
+        unsetModifiersLabel: "Les autres touches ajoutent",
+        unsetModifiersCaption: "Tant que la couche est active, les touches qu’elle laisse normales reçoivent aussi ces modificateurs, si bien que la touche de couche sert aussi de touche Super."
     )
 
     static let it = KeyLayersStrings(
@@ -679,7 +733,13 @@ extension KeyLayersStrings {
         tryIt: "Tieni premuto un tasto livello per provarlo.",
         presets: "Preimpostazioni",
         presetIJKL: "Frecce su IJKL, con Home, Fine e tasti pagina",
-        presetHJKL: "Frecce su HJKL (Vim)"
+        presetHJKL: "Frecce su HJKL (Vim)",
+        superKeyConflictFormat: "Il tasto Super usa %@, quindi questo tasto livello non fa nulla mentre il tasto Super è attivo.",
+        takeOverButton: "Usalo per questo livello",
+        combineButton: "Usalo per entrambi",
+        combineCaption: "Entrambi i pulsanti disattivano il tasto Super. «Usalo per entrambi» fa anche aggiungere a questo livello i modificatori del tasto Super a ogni tasto che il livello lascia normale, così un solo tasto ti dà il livello e il tasto Super.",
+        unsetModifiersLabel: "Gli altri tasti aggiungono",
+        unsetModifiersCaption: "Mentre il livello è attivo, anche i tasti che lascia normali ricevono questi modificatori, così il tasto livello fa anche da tasto Super."
     )
 
     static let ja = KeyLayersStrings(
@@ -744,7 +804,13 @@ extension KeyLayersStrings {
         tryIt: "レイヤーキーを押したまま試してみてください。",
         presets: "プリセット",
         presetIJKL: "IJKL に矢印（Home、End、ページキー付き）",
-        presetHJKL: "HJKL に矢印（Vim）"
+        presetHJKL: "HJKL に矢印（Vim）",
+        superKeyConflictFormat: "スーパーキーが %@ を使っているため、スーパーキーがオンの間はこのレイヤーキーは何もしません。",
+        takeOverButton: "このレイヤーに使う",
+        combineButton: "両方に使う",
+        combineCaption: "どちらのボタンもスーパーキーをオフにします。「両方に使う」では、このレイヤーで通常のままのすべてのキーにスーパーキーの修飾キーも追加されるため、1つのキーでレイヤーとスーパーキーの両方を使えます。",
+        unsetModifiersLabel: "ほかのキーに追加",
+        unsetModifiersCaption: "レイヤーがオンの間、レイヤーで通常のままのキーにもこれらの修飾キーが加わるため、レイヤーキーをスーパーキーとしても使えます。"
     )
 
     static let ko = KeyLayersStrings(
@@ -809,7 +875,13 @@ extension KeyLayersStrings {
         tryIt: "레이어 키를 누른 채로 사용해 보세요.",
         presets: "프리셋",
         presetIJKL: "IJKL에 화살표, Home·End·페이지 키 포함",
-        presetHJKL: "HJKL에 화살표(Vim)"
+        presetHJKL: "HJKL에 화살표(Vim)",
+        superKeyConflictFormat: "슈퍼 키가 %@ 키를 사용하므로 슈퍼 키가 켜져 있는 동안 이 레이어 키는 아무 동작도 하지 않습니다.",
+        takeOverButton: "이 레이어에 사용",
+        combineButton: "둘 다에 사용",
+        combineCaption: "두 버튼 모두 슈퍼 키를 끕니다. ‘둘 다에 사용’은 이 레이어가 원래 키로 두는 모든 키에 슈퍼 키의 조합 키도 추가하므로, 키 하나로 레이어와 슈퍼 키를 모두 쓸 수 있습니다.",
+        unsetModifiersLabel: "다른 키에 추가",
+        unsetModifiersCaption: "레이어가 켜져 있는 동안 레이어가 원래 키로 두는 키에도 이 조합 키가 추가되므로, 레이어 키를 슈퍼 키로도 쓸 수 있습니다."
     )
 
     static let zhHans = KeyLayersStrings(
@@ -874,7 +946,13 @@ extension KeyLayersStrings {
         tryIt: "按住层键试试看。",
         presets: "预设",
         presetIJKL: "IJKL 作为方向键，并带 Home、End 和翻页键",
-        presetHJKL: "HJKL 作为方向键（Vim）"
+        presetHJKL: "HJKL 作为方向键（Vim）",
+        superKeyConflictFormat: "超级键正在使用 %@，因此超级键开启时此层键不起作用。",
+        takeOverButton: "用于此层",
+        combineButton: "两者都用",
+        combineCaption: "两个按钮都会关闭超级键。“两者都用”还会让此层为所有保留原本按键的键加上超级键的修饰键，这样一个键就能同时提供层和超级键。",
+        unsetModifiersLabel: "其他按键加上",
+        unsetModifiersCaption: "此层开启时，保留原本按键的键也会加上这些修饰键，因此层键同时可当作超级键。"
     )
 
     static let zhTW = KeyLayersStrings(
@@ -939,7 +1017,13 @@ extension KeyLayersStrings {
         tryIt: "按住層鍵試試看。",
         presets: "預設組合",
         presetIJKL: "IJKL 作為方向鍵，並含 Home、End 與翻頁鍵",
-        presetHJKL: "HJKL 作為方向鍵（Vim）"
+        presetHJKL: "HJKL 作為方向鍵（Vim）",
+        superKeyConflictFormat: "超級鍵正在使用 %@，因此超級鍵開啟時此層鍵不會有作用。",
+        takeOverButton: "用於此層",
+        combineButton: "兩者都用",
+        combineCaption: "兩個按鈕都會關閉超級鍵。「兩者都用」還會讓此層為所有保留原本按鍵的鍵加上超級鍵的修飾鍵，這樣一個鍵就能同時提供層與超級鍵。",
+        unsetModifiersLabel: "其他按鍵加上",
+        unsetModifiersCaption: "此層開啟時，保留原本按鍵的鍵也會加上這些修飾鍵，因此層鍵同時可當作超級鍵。"
     )
 
     static let zhHK = KeyLayersStrings(
@@ -1004,7 +1088,13 @@ extension KeyLayersStrings {
         tryIt: "按住層鍵試吓。",
         presets: "預設組合",
         presetIJKL: "IJKL 做方向鍵，連 Home、End 同翻頁鍵",
-        presetHJKL: "HJKL 做方向鍵（Vim）"
+        presetHJKL: "HJKL 做方向鍵（Vim）",
+        superKeyConflictFormat: "超級鍵用緊 %@，所以超級鍵開咗嘅時候呢個層鍵冇作用。",
+        takeOverButton: "用喺呢層",
+        combineButton: "兩樣都用",
+        combineCaption: "兩個按鈕都會熄咗超級鍵。「兩樣都用」仲會令呢層幫所有保留原本按鍵嘅鍵加上超級鍵嘅修飾鍵，咁一個鍵就同時有層同超級鍵。",
+        unsetModifiersLabel: "其他按鍵加上",
+        unsetModifiersCaption: "呢層開咗嘅時候，保留原本按鍵嘅鍵都會加上呢啲修飾鍵，所以層鍵同時可以當超級鍵用。"
     )
 
     static let uk = KeyLayersStrings(
@@ -1069,6 +1159,12 @@ extension KeyLayersStrings {
         tryIt: "Утримуйте клавішу шару, щоб спробувати.",
         presets: "Готові набори",
         presetIJKL: "Стрілки на IJKL, з Home, End і клавішами сторінок",
-        presetHJKL: "Стрілки на HJKL (Vim)"
+        presetHJKL: "Стрілки на HJKL (Vim)",
+        superKeyConflictFormat: "Супер-клавіша використовує %@, тому ця клавіша шару нічого не робить, поки супер-клавіша увімкнена.",
+        takeOverButton: "Використати для шару",
+        combineButton: "Використати для обох",
+        combineCaption: "Обидві кнопки вимикають супер-клавішу. «Використати для обох» також змушує цей шар додавати модифікатори супер-клавіші до всіх клавіш, які шар залишає звичайними, — так одна клавіша дає і шар, і супер-клавішу.",
+        unsetModifiersLabel: "Інші клавіші додають",
+        unsetModifiersCaption: "Поки шар увімкнено, клавіші, які він залишає звичайними, теж отримують ці модифікатори, тож клавіша шару водночас слугує супер-клавішею."
     )
 }
