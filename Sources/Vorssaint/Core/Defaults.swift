@@ -103,6 +103,9 @@ enum DefaultsKey {
     static let keyLayersEnabled = "keyLayersEnabled"            // QMK-style layers on the Mac keyboard
     static let keyLayersConfiguration = "keyLayersConfiguration" // KeyLayerStorage JSON; empty = default layer
     static let keyLayersExceptions = "keyLayersExceptions"
+    // Machine state, never exported: the layer keys may be in the keyboard
+    // mapping table and must be cleared at the next chance.
+    static let keyLayersMappingApplied = "keyLayersMappingApplied"
     static let switcherEnabled = "switcherEnabled"
     static let switcherTakeOverSystemShortcuts = "switcherTakeOverSystemShortcuts"
     // Machine state, never exported: the system shortcuts this process owns,

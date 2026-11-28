@@ -1,0 +1,408 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The Keyboard Layers page: one tab per layer and a drawing of the keyboard
+/// whose legends are that layer's, the way firmware configurators show it.
+/// Click a key to give it a meaning on the layer.
+struct KeyLayersSettings: View {
+    @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var permissions = Permissions.shared
+    @ObservedObject private var service = KeyLayersService.shared
+    @ObservedObject private var secureInput = SecureInputMonitor.shared
+    @AppStorage(DefaultsKey.keyLayersEnabled) private var enabled = false
+
+    @State private var configuration = KeyLayerStorage.load(from: .standard)
+    @State private var selectedLayerID: UUID?
+    @State private var editingKey: UInt16?
+    @State private var confirmingClear = false
+    @State private var importState: ImportState?
+    @State private var importError = false
+
+    private var text: KeyLayersStrings { FeatureStrings.keyLayers(l10n.language) }
+
+    static let layerColors: [Color] = [.blue, .orange, .green, .purple, .pink, .teal, .yellow]
+
+    static func color(_ index: Int) -> Color { layerColors[abs(index) % layerColors.count] }
+
+    var body: some View {
+        Form {
+            Section(text.pageTitle) {
+                Toggle(text.enableToggle, isOn: $enabled)
+                    .onChange(of: enabled) { _, value in
+                        KeyLayersService.shared.syncWithPreferences()
+                        guard value, !permissions.accessibility else { return }
+                        permissions.requestAccessibility()
+                        permissions.openAccessibilitySettings()
+                    }
+                Text(text.enableCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if enabled { statusRows }
+            }
+            Section {
+                layerTabs
+                if let index = selectedIndex { layerControls(index) }
+            }
+            if let index = selectedIndex {
+                Section {
+                    KeyboardDiagramView(
+                        layer: configuration.layers[index],
+                        color: Self.color(configuration.layers[index].colorIndex),
+                        isActive: service.activeLayerIDs.contains(configuration.layers[index].id),
+                        pressedKeyCode: service.lastPressedKeyCode,
+                        editingKey: $editingKey,
+                        text: text,
+                        onChange: { configuration.layers[index] = $0 }
+                    )
+                    legend(index)
+                    actionRow(index)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            configuration = KeyLayerStorage.load(from: .standard)
+            if selectedLayerID == nil { selectedLayerID = configuration.layers.first?.id }
+            service.publishesPressedKeys = true
+        }
+        .onDisappear { service.publishesPressedKeys = false }
+        .onChange(of: configuration) { _, value in
+            KeyLayerStorage.save(value, to: .standard)
+            KeyLayersService.shared.syncWithPreferences()
+        }
+        .sheet(item: $importState) { state in
+            KeymapImportSheet(state: state, text: text) { layer in
+                var next = configuration
+                var layer = layer
+                layer.colorIndex = next.layers.count
+                layer.trigger = KeyLayerPresets.firstFreeTrigger(in: next)
+                next.layers.append(layer)
+                configuration = KeyLayerConfiguration.sanitized(next)
+                selectedLayerID = layer.id
+            }
+        }
+        .alert(text.importFailed, isPresented: $importError) {
+            Button(text.assignDone, role: .cancel) {}
+        }
+    }
+
+    private var selectedIndex: Int? {
+        configuration.layers.firstIndex { $0.id == selectedLayerID } ?? (configuration.layers.isEmpty ? nil : 0)
+    }
+
+    // MARK: - Status
+
+    @ViewBuilder
+    private var statusRows: some View {
+        switch service.status {
+        case .needsAccessibility:
+            warning(text.statusNeedsAccessibility)
+        case .waitingForKeyboard:
+            warning(text.statusWaitingForKeyboard)
+        case .conflict(let keys):
+            warning(String(format: text.statusConflictFormat,
+                           keys.sorted().compactMap { KeyLayerKeys.names[$0]?.name }.joined(separator: ", ")))
+        case .inconsistentKeyboards:
+            warning(text.statusInconsistent)
+        case .systemRefused:
+            warning(text.statusSystemRefused)
+        case .off, .running:
+            EmptyView()
+        }
+        switch secureInput.holder {
+        case .app(let name, _):
+            warning(String(format: text.secureInputPausedFormat, name))
+        case .unattributed, .unknown:
+            warning(text.secureInputPausedUnknown)
+        case .off:
+            EmptyView()
+        }
+        if service.scopesWidenedForSuperKey {
+            Label(text.superKeyWidened, systemImage: "info.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func warning(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle.fill")
+            .font(.caption)
+            .foregroundStyle(.orange)
+    }
+
+    // MARK: - Layers
+
+    private var layerTabs: some View {
+        HStack(spacing: 8) {
+            ForEach(configuration.layers) { layer in
+                let selected = layer.id == configuration.layers[selectedIndex ?? 0].id
+                Button {
+                    selectedLayerID = layer.id
+                    editingKey = nil
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle().fill(Self.color(layer.colorIndex)).frame(width: 8, height: 8)
+                        Text(layer.name).lineLimit(1)
+                        if service.activeLayerIDs.contains(layer.id) {
+                            Image(systemName: "bolt.fill").font(.caption2)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(selected ? Self.color(layer.colorIndex).opacity(0.25) : .clear))
+                    .overlay(Capsule().strokeBorder(.secondary.opacity(0.4)))
+                }
+                .buttonStyle(.plain)
+            }
+            Button {
+                var next = configuration
+                let layer = KeyLayer(name: String(format: text.newLayerNameFormat, next.layers.count + 1),
+                                     colorIndex: next.layers.count,
+                                     trigger: KeyLayerPresets.firstFreeTrigger(in: next))
+                next.layers.append(layer)
+                configuration = next
+                selectedLayerID = layer.id
+            } label: {
+                Image(systemName: "plus")
+            }
+            .help(text.addLayer)
+            .disabled(configuration.layers.count >= KeyLayerHIDMappingSupport.maximumLayerKeys)
+            Spacer()
+            Menu(text.presets) {
+                ForEach(KeyLayerPreset.allCases) { preset in
+                    Button(presetName(preset)) {
+                        let next = preset.applying(to: configuration, name: presetName(preset))
+                        configuration = next
+                        selectedLayerID = next.layers.last?.id
+                    }
+                }
+            }
+            .fixedSize()
+            .disabled(configuration.layers.count >= KeyLayerHIDMappingSupport.maximumLayerKeys)
+            Button(text.importButton) { chooseImportFile() }
+                .disabled(configuration.layers.count >= KeyLayerHIDMappingSupport.maximumLayerKeys)
+        }
+    }
+
+    private func presetName(_ preset: KeyLayerPreset) -> String {
+        switch preset {
+        case .navigationIJKL: return text.presetIJKL
+        case .arrowsHJKL: return text.presetHJKL
+        }
+    }
+
+    @ViewBuilder
+    private func layerControls(_ index: Int) -> some View {
+        let layer = $configuration.layers[index]
+        TextField(text.layerName, text: layer.name)
+        Picker(text.layerKey, selection: triggerKeyBinding(index)) {
+            Text(text.noLayerKey).tag(UInt16?.none)
+            ForEach(triggerChoices(excluding: index), id: \.self) { keyCode in
+                Text(KeyLayerKeys.names[keyCode]?.name ?? "?").tag(UInt16?.some(keyCode))
+            }
+        }
+        if let keyCode = layer.wrappedValue.trigger?.keyCode, KeyLayerKeys.isLeftModifier(keyCode) {
+            Text(text.leftModifierWarning).font(.caption).foregroundStyle(.orange)
+        }
+        Picker(text.mode, selection: layer.mode) {
+            Text(text.modeHold).tag(LayerMode.hold)
+            Text(text.modeHoldLock).tag(LayerMode.holdDoubleTapToLock)
+            Text(text.modeToggle).tag(LayerMode.toggle)
+        }
+        Picker(text.scope, selection: scopeBinding(index)) {
+            Text(text.scopeBuiltIn).tag(LayerDeviceScope.builtIn)
+            Text(text.scopeAll).tag(LayerDeviceScope.all)
+            Text(text.scopeExternal).tag(LayerDeviceScope.external)
+        }
+        .disabled(layer.wrappedValue.trigger == nil)
+        if layer.wrappedValue.mode != .toggle {
+            Picker(text.tapAction, selection: tapActionBinding(index)) {
+                Text(text.tapNothing).tag(UInt16?.none)
+                ForEach(Self.tapActionKeys, id: \.self) { keyCode in
+                    Text(KeyLayerKeys.names[keyCode]?.name ?? "?").tag(UInt16?.some(keyCode))
+                }
+            }
+        }
+        HStack {
+            Spacer()
+            Button(text.deleteLayer, role: .destructive) {
+                configuration.layers.remove(at: index)
+                selectedLayerID = configuration.layers.first?.id
+            }
+        }
+    }
+
+    private static let tapActionKeys: [UInt16] = [
+        UInt16(kVK_Escape), UInt16(kVK_Return), UInt16(kVK_Tab), UInt16(kVK_Delete), UInt16(kVK_Space),
+    ]
+
+    private static let triggerKeys: [UInt16] = [
+        KeyLayerKeys.capsLock, UInt16(kVK_RightOption), UInt16(kVK_RightCommand), UInt16(kVK_RightControl),
+        UInt16(kVK_RightShift), UInt16(kVK_Option), UInt16(kVK_Command), UInt16(kVK_Control), UInt16(kVK_Shift),
+        UInt16(kVK_Escape), UInt16(kVK_Help), UInt16(kVK_Home), UInt16(kVK_End), UInt16(kVK_PageUp),
+        UInt16(kVK_PageDown), UInt16(kVK_ForwardDelete), UInt16(kVK_ANSI_KeypadClear), UInt16(kVK_ISO_Section),
+        UInt16(kVK_JIS_Eisu), UInt16(kVK_JIS_Kana),
+    ].filter(KeyLayerKeys.canBeLayerKey)
+
+    /// Keys another layer already holds on overlapping keyboards are left out.
+    private func triggerChoices(excluding index: Int) -> [UInt16] {
+        let scope = configuration.layers[index].trigger?.scope ?? .builtIn
+        let taken = configuration.layers.enumerated().compactMap { offset, layer -> UInt16? in
+            guard offset != index, let trigger = layer.trigger,
+                  KeyLayerKeys.scopesOverlap(trigger.scope, scope) else { return nil }
+            return trigger.keyCode
+        }
+        return Self.triggerKeys.filter { !taken.contains($0) }
+    }
+
+    private func triggerKeyBinding(_ index: Int) -> Binding<UInt16?> {
+        Binding(
+            get: { configuration.layers[index].trigger?.keyCode },
+            set: { keyCode in
+                let scope = configuration.layers[index].trigger?.scope ?? .builtIn
+                configuration.layers[index].trigger = keyCode.map { LayerTrigger(keyCode: $0, scope: scope) }
+                // A layer key means nothing on its own layer.
+                if let keyCode { configuration.layers[index].setOutput(nil, for: keyCode) }
+            }
+        )
+    }
+
+    private func scopeBinding(_ index: Int) -> Binding<LayerDeviceScope> {
+        Binding(
+            get: { configuration.layers[index].trigger?.scope ?? .builtIn },
+            set: { scope in configuration.layers[index].trigger?.scope = scope }
+        )
+    }
+
+    private func tapActionBinding(_ index: Int) -> Binding<UInt16?> {
+        Binding(
+            get: {
+                guard case .key(let keyCode, _, _)? = configuration.layers[index].tapAction else { return nil }
+                return keyCode
+            },
+            set: { keyCode in
+                configuration.layers[index].tapAction = keyCode.map { .key(keyCode: $0, modifiers: [], exact: false) }
+            }
+        )
+    }
+
+    // MARK: - Diagram footer
+
+    private func legend(_ index: Int) -> some View {
+        let color = Self.color(configuration.layers[index].colorIndex)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 14) {
+                Label(text.legendNormal, systemImage: "triangle").labelStyle(LegendStyle(color: .secondary))
+                Label(text.legendBlank, systemImage: "square.dashed").labelStyle(LegendStyle(color: .secondary))
+                Label(text.legendAssigned, systemImage: "arrow.left").labelStyle(LegendStyle(color: color))
+            }
+            Text("\(text.topRowNote) \(text.tryIt)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func actionRow(_ index: Int) -> some View {
+        HStack {
+            Button(text.blankUnset) {
+                configuration.layers[index] = configuration.layers[index]
+                    .blankingUnsetKeys(allKeyCodes: KeyboardLayoutGeometry.allKeyCodes)
+            }
+            Button(text.restoreNormal) {
+                configuration.layers[index] = configuration.layers[index].restoringNormalKeys()
+            }
+            Spacer()
+            Button(text.clearLayer, role: .destructive) { confirmingClear = true }
+                .confirmationDialog(text.clearConfirmTitle, isPresented: $confirmingClear) {
+                    Button(text.clearConfirmButton, role: .destructive) {
+                        configuration.layers[index] = configuration.layers[index].cleared()
+                    }
+                    Button(text.cancel, role: .cancel) {}
+                } message: {
+                    Text(text.clearConfirmMessage)
+                }
+        }
+    }
+
+    // MARK: - Import
+
+    private func chooseImportFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json, UTType(filenameExtension: "vil") ?? .json]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? Data(contentsOf: url), let keymap = try? KeymapImport.parse(data) else {
+            importError = true
+            return
+        }
+        importState = ImportState(keymap: keymap, name: url.deletingPathExtension().lastPathComponent)
+    }
+}
+
+private struct LegendStyle: LabelStyle {
+    let color: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.foregroundStyle(color)
+            configuration.title
+        }
+        .font(.caption)
+    }
+}
+
+struct ImportState: Identifiable {
+    let id = UUID()
+    let keymap: KeymapImport.Keymap
+    let name: String
+}
+
+/// Pick a layer from an export, see what comes across, and add it.
+private struct KeymapImportSheet: View {
+    let state: ImportState
+    let text: KeyLayersStrings
+    let onImport: (KeyLayer) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var layerIndex = 1
+    @State private var keepBlank = true
+
+    var body: some View {
+        let imported = state.keymap.layer(layerIndex, keepBlankKeys: keepBlank)
+        let assigned = imported.mappings.filter { $0.output != .blocked }.count
+        let blank = imported.mappings.count - assigned
+        VStack(alignment: .leading, spacing: 12) {
+            Text(text.importTitle).font(.headline)
+            Text(text.importCaption).font(.caption).foregroundStyle(.secondary)
+            Picker(text.importLayer, selection: $layerIndex) {
+                ForEach(1..<state.keymap.layers.count, id: \.self) { Text("\($0)").tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Toggle(text.importKeepBlank, isOn: $keepBlank)
+            Text(String(format: text.importSummaryFormat, assigned, blank, imported.skipped.count))
+                .font(.callout)
+            if imported.layerKeyCount > 0 {
+                Text(String(format: text.importLayerKeysFormat, imported.layerKeyCount))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button(text.cancel, role: .cancel) { dismiss() }
+                Button(text.importAction) {
+                    onImport(KeyLayer(name: "\(state.name) \(layerIndex)", trigger: nil,
+                                      mappings: imported.mappings))
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(imported.mappings.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}

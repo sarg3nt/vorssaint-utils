@@ -102,7 +102,7 @@ struct KeyLayer: Equatable, Identifiable {
     func blankingUnsetKeys(allKeyCodes: [UInt16]) -> KeyLayer {
         var layer = self
         for keyCode in allKeyCodes
-        where !KeyLayerKeys.isModifier(keyCode)
+        where KeyLayerKeys.canBeMapped(keyCode)
             && keyCode != trigger?.keyCode
             && primaryMapping(for: keyCode) == nil {
             layer.mappings.append(LayerMapping(physicalKeyCode: keyCode, whenModifiers: nil,

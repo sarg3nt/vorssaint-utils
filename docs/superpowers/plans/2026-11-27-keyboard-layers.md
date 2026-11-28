@@ -575,7 +575,46 @@ Last on purpose: v1 ships without it if it makes typing feel slower.
 
 ## 9. Spike results and status
 
-Empty until Task 1 is done.
+### Status 2026-11-27 (built without hardware access)
+
+Implemented on `feature/keyboard-layers`. Everything below compiles and the `key-layers`, `features` and `settings` suites pass. None of it has been run against a real keyboard yet.
+
+| Area                          | State                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Model, storage, layer actions | Done, tested (`KeyLayerModel.swift`)                                                                   |
+| Engine                        | Done, tested (`KeyLayerEngine.swift`)                                                                  |
+| Import                        | Done, tested against Dave's Q11 export: Keychron Launcher (both numbering eras), VIA, Vial             |
+| Presets                       | Done, tested: IJKL navigation (Dave's Q11 layer 1) and HJKL                                            |
+| Mapping table                 | Done (`KeyLayerHIDMapping*.swift`); pure half tested; never run against `hidutil`                      |
+| Service                       | Done (`KeyLayersService.swift`); untested on hardware                                                  |
+| Settings page                 | Done: tabs, layer key, mode, scope, tap action, diagram, popover, three layer actions, presets, import |
+| Catalog wiring, strings       | Done; 14 translations written by a subagent, not reviewed by a native speaker                          |
+
+### Deviations from the plan
+
+- **Task 2 (coordinator refactor) deferred, alternative C taken.** The Super Key already keeps every table entry it doesn't own, so Keyboard Layers owns entries by *destination* (F13–F17, F19, F20; F18 stays the Super Key's) and every write keeps everything else. The Super Key code is untouched. The cost: while the Super Key is on, every layer key widens to all keyboards, because the Super Key refuses to run over keyboards whose tables differ. The page says so.
+- **Super Key on the same key:** while the Super Key is on, a layer whose key is the Super Key's key loses that key, and the page shows the conflict. There is no "take it over" button yet (Task 11 partial).
+- **ISO/JIS diagrams not drawn:** the editor draws a MacBook ANSI board. Other layouts work, but draw as ANSI.
+- **Not done:** HUD for locked layers and the menu bar submenu (Task 9 partial), app exceptions (M8), live legends via `UCKeyTranslate` (D1; legends are US), typing keys as layer keys (Task 12), user doc (Task 13).
+- **Free bonus:** QMK Configurator `keymap.json` (`"layers": [["KC_A", …]]`) parses through the VIA path.
+
+### Hardware checks Dave needs to run (about 10 minutes)
+
+1. Build and install the Developer app, then grant it Accessibility.
+
+   ```bash
+   ./build.sh --dev --install
+   ```
+
+2. Turn on Features → Keyboard Layers, then the page's toggle. Apply the "Arrows on IJKL…" preset, or import `Tests/Fixtures/KeychronQ11Keymap.json` (layer 1).
+3. Check the table holds Caps Lock → F19 (`0x700000039` → `0x70000006E`):
+
+   ```bash
+   hidutil property --matching keyboard --get UserKeyMapping
+   ```
+
+4. Run M1, M2, M4 and M9 from §8, plus S4 (Q11 plugged in, scope "Built-in keyboard"), S2 (arrows in Xcode, Terminal, VS Code) and S6 (a password field).
+5. Quit the app, then run the command from step 3 again: the table must no longer hold the layer entry.
 
 ## 10. Reference: Dave's Keychron Q11 layer 1
 

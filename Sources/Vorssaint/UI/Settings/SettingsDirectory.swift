@@ -605,6 +605,10 @@ enum SettingsDirectory {
                                       keywords: SuperKeySource.allCases.map {
                                           FeatureStrings.superKey(language).sourceLabel($0)
                                       }),
+                SettingsDirectoryItem(page: .keyLayers,
+                                      title: FeatureStrings.keyLayers(language).pageTitle,
+                                      icon: "square.3.layers.3d",
+                                      keywords: FeatureStrings.keyLayers(language).searchKeywords),
                 SettingsDirectoryItem(page: .textSnippets,
                                       title: FeatureStrings.snippets(language).pageTitle,
                                       icon: "text.append",

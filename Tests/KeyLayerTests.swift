@@ -47,7 +47,8 @@ enum KeyLayerModelTests {
                      "unknown output decodes to a dropped mapping, not a failed load")
         suite.expect(KeyLayerStorage.decode("{nope") == nil, "corrupt json decodes to nil")
         suite.expect(KeyLayerStorage.decode("") == nil, "empty stored value decodes to nil")
-        let defaults = UserDefaults(suiteName: "key-layer-tests-\(UUID().uuidString)")!
+        let defaults = UserDefaults(suiteName: "com.vorssaint.tests.keyLayers")!
+        defaults.removeObject(forKey: DefaultsKey.keyLayersConfiguration)
         suite.expect(KeyLayerStorage.load(from: defaults) == KeyLayerConfiguration.makeDefault(),
                      "nothing stored loads the default configuration")
         let first = KeyLayerConfiguration.makeDefault()
@@ -429,5 +430,102 @@ enum KeymapImportTests {
         suite.expect(KeymapImport.decode(name: "_______", newNumbering: true) == .transparent, "_______")
         suite.expect(KeymapImport.decode(name: "XXXXXXX", newNumbering: true) == .none, "XXXXXXX")
         suite.expect(KeymapImport.decode(name: "0x5221", newNumbering: true) == .layerKey(layer: 1), "hex fallback")
+    }
+}
+
+// MARK: - Mapping table, presets and geometry
+
+enum KeyLayerSupportTests {
+    static func run(_ suite: TestSuite) {
+        suite.run("key layers: hid mapping table") { mapping(suite) }
+        suite.run("key layers: presets") { presets(suite) }
+        suite.run("key layers: keyboard geometry") { geometry(suite) }
+    }
+
+    private static func report(_ tables: [[SuperKeyMapping]]) -> String {
+        tables.enumerated().map { index, table in
+            let entries = table.map {
+                "{HIDKeyboardModifierMappingDst=\($0.destination);HIDKeyboardModifierMappingSrc=\($0.source);}"
+            }.joined(separator: ",")
+            return "0x10000\(index) UserKeyMapping (\(entries))"
+        }.joined(separator: "\n")
+    }
+
+    private static func mapping(_ suite: TestSuite) {
+        let caps = KeyLayerConfiguration.makeDefault()
+        var two = caps
+        two.layers.append(KeyLayer(name: "Num", trigger: LayerTrigger(keyCode: key(kVK_RightOption), scope: .all)))
+        let entries = KeyLayerHIDMappingSupport.entries(for: two, widenScopes: false)
+        suite.expect(entries == [
+            KeyLayerHIDEntry(source: 0x700000039, destination: 0x70000006E, scope: .builtIn),
+            KeyLayerHIDEntry(source: 0x7000000E6, destination: 0x70000006F, scope: .all),
+        ], "layer keys take F19 then F20 in layer order: \(entries)")
+        suite.expect(KeyLayerHIDMappingSupport.entries(for: two, widenScopes: true).allSatisfy { $0.scope == .all },
+                     "while the super key is on every scope widens to all keyboards")
+        suite.expect(KeyLayerHIDMappingSupport.layerIDs(for: two)
+                         == [key(kVK_F19): two.layers[0].id, key(kVK_F20): two.layers[1].id],
+                     "events arriving as F19 and F20 belong to the first and second layer")
+        suite.expect(!KeyLayerHIDMappingSupport.destinations.contains { $0.usage == SuperKeySupport.triggerUsage },
+                     "the super key's F18 is never a layer destination")
+
+        let superKey = SuperKeyMapping(source: 0x7000000E7, destination: SuperKeySupport.triggerUsage)
+        let ours = SuperKeyMapping(source: 0x700000039, destination: 0x70000006E)
+        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: report([[superKey, ours], [superKey]]))
+                         == .consistent([superKey]),
+                     "keyboards that differ only by our scoped entries read as consistent")
+        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: report([[superKey], []])) == .inconsistent,
+                     "keyboards with different foreign entries are refused")
+        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: "") == .noKeyboard, "no keyboard yet")
+
+        let capsSuperKey = SuperKeyMapping(source: 0x700000039, destination: SuperKeySupport.triggerUsage)
+        suite.expect(KeyLayerHIDMappingSupport.conflictingSources(entries, foreign: [capsSuperKey]) == [0x700000039],
+                     "a layer key the super key already maps is a conflict")
+
+        let tables = KeyLayerHIDMappingSupport.tables(foreign: [superKey], entries: entries)
+        suite.expect(tables.all == [superKey, entries[1].mapping]
+                         && tables.builtIn == [superKey, entries[1].mapping, entries[0].mapping],
+                     "built-in entries only reach the built-in table; foreign entries stay everywhere")
+        suite.expect(KeyLayerHIDMappingSupport.reportConfirms(report([tables.builtIn, tables.all]), tables: tables),
+                     "a built-in and an external keyboard with their tables confirm")
+        suite.expect(!KeyLayerHIDMappingSupport.reportConfirms(report([[superKey]]), tables: tables),
+                     "a keyboard missing our entries does not confirm")
+    }
+
+    private static func presets(_ suite: TestSuite) {
+        let base = KeyLayerConfiguration.makeDefault()
+        let added = KeyLayerPreset.navigationIJKL.applying(to: base, name: "Nav")
+        suite.expect(added.layers.count == 2 && added.layers[0] == base.layers[0],
+                     "applying a preset adds a layer and never edits existing ones")
+        suite.expect(added.layers[1].trigger?.keyCode == key(kVK_RightOption),
+                     "a preset takes the first free layer key")
+        let layer = added.layers[1]
+        suite.expect(layer.primaryMapping(for: key(kVK_ANSI_J))?.output
+                         == .key(keyCode: key(kVK_LeftArrow), modifiers: [], exact: false)
+                         && layer.mappings.count == 10,
+                     "ijkl preset maps the ten keys of the keychron navigation layer")
+        var full = base
+        for keyCode in KeyLayerPresets.preferredTriggers.dropFirst() {
+            full.layers.append(KeyLayer(name: "x", trigger: LayerTrigger(keyCode: keyCode, scope: .builtIn)))
+        }
+        suite.expect(KeyLayerPreset.arrowsHJKL.applying(to: full, name: "Vim").layers.last?.trigger == nil,
+                     "preset whose layer keys are all taken gets no key")
+    }
+
+    private static func geometry(_ suite: TestSuite) {
+        let caps = KeyboardLayoutGeometry.macBookANSI
+        suite.expect(Set(caps.map(\.keyCode)).count == caps.count, "every key appears once")
+        var overlaps = false
+        for (i, a) in caps.enumerated() {
+            for b in caps[(i + 1)...] where a.frame.insetBy(dx: 0.01, dy: 0.01).intersects(b.frame) { overlaps = true }
+        }
+        suite.expect(!overlaps, "no two keys overlap")
+        suite.expect(caps.allSatisfy { $0.frame.maxX <= KeyboardLayoutGeometry.width + 0.001
+                                       && $0.frame.maxY <= KeyboardLayoutGeometry.height + 0.001 },
+                     "every key fits the board")
+        suite.expect([KeyLayerKeys.capsLock, key(kVK_RightOption), key(kVK_RightCommand)]
+                         .allSatisfy { keyCode in caps.contains { $0.keyCode == keyCode } },
+                     "the layer keys a MacBook has are drawn")
+        suite.expect(!caps.contains { [kVK_F1, kVK_F5, kVK_F12].contains(Int($0.keyCode)) },
+                     "the function row is not drawn")
     }
 }

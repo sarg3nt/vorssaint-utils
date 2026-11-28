@@ -41,6 +41,7 @@ struct MetricsTests {
                 KeyLayerModelTests.run(suite)
                 KeyLayerEngineTests.run(suite)
                 KeymapImportTests.run(suite)
+                KeyLayerSupportTests.run(suite)
             }),
             ("scroll-modifier", {
                 ScrollHorizontalModifierTests.run(suite)
