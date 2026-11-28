@@ -110,7 +110,10 @@ struct KeyLayersSettings: View {
     // MARK: - Exceptions
 
     @ObservedObject private var exceptions = MouseAppExceptions.shared
-    @AppStorage(DefaultsKey.keyLayersExceptionsWhileOpen) private var whileOpenStorage = ""
+    /// Bumped on every change so the rows redraw. The choices themselves live
+    /// in `keyLayersExceptionsWhileOpen` as a string array; nothing else may
+    /// write that key.
+    @State private var whileOpenRevision = 0
 
     /// Laid out like Quit on close's list. Each app chooses when it pauses
     /// layers; the caption says which kind of app wants which.
@@ -130,7 +133,7 @@ struct KeyLayersSettings: View {
                              },
                              collapsible: false) { id in
             Picker("", selection: Binding(
-                get: { whileOpen.contains(id) },
+                get: { _ = whileOpenRevision; return whileOpen.contains(id) },
                 set: { setWhileOpen($0, for: id) }
             )) {
                 Text(text.whenInFront).tag(false)
@@ -150,7 +153,7 @@ struct KeyLayersSettings: View {
         var set = whileOpen
         if on { set.insert(id) } else { set.remove(id) }
         UserDefaults.standard.set(set.sorted(), forKey: DefaultsKey.keyLayersExceptionsWhileOpen)
-        whileOpenStorage = set.sorted().joined(separator: ",")  // redraws the rows
+        whileOpenRevision &+= 1
         KeyLayersService.shared.syncWithPreferences()
     }
 
