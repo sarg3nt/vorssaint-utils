@@ -26,7 +26,7 @@ enum LogitechHIDPPTests {
                         && feature.settingsDestination.sectionAnchor == .logitechMouse,
                      "Logitech mice is an opt-in Mouse and keyboard feature with its own Mouse card")
         suite.expect(Defaults.registeredDefaults[DefaultsKey.logitechMouseEnabled] as? Bool == false
-                        && Defaults.registeredDefaults[DefaultsKey.logitechMouseControls] as? [String] == ["00C3", "01A0"]
+                        && Defaults.registeredDefaults[DefaultsKey.logitechMouseControls] as? [String] == ["01A0"]
                         && Defaults.registeredDefaults[DefaultsKey.logitechMouseDPIEnabled] as? Bool == false
                         && Defaults.registeredDefaults[DefaultsKey.logitechMouseWheelEnabled] as? Bool == false,
                      "nothing is written to the mouse until the user turns a setting on")
@@ -46,7 +46,7 @@ enum LogitechHIDPPTests {
                        strings.notPermitted, strings.seized, strings.charging, strings.buttonsHeader,
                        strings.gestureButton, strings.modeShiftButton, strings.hapticPanel,
                        strings.bindFootnoteFormat, strings.dpiToggle, strings.wheelToggle,
-                       strings.ratchetLabel, strings.disengageLabel, strings.torqueLabel, strings.thumbwheelInvert]
+                       strings.ratchetLabel, strings.disengageLabel, strings.torqueLabel, strings.thumbwheelInvert, strings.gestureHint]
             suite.expect(all.allSatisfy { !$0.isEmpty }, "\(language) has every Logitech mouse string")
             suite.expect(strings.conflictFormat.components(separatedBy: "%@").count
                             == english.conflictFormat.components(separatedBy: "%@").count
@@ -187,8 +187,8 @@ enum LogitechHIDPPTests {
         } && Set(LogitechControl.allCases.map(\.buttonNumber)).count == LogitechControl.allCases.count,
                      "every diverted control gets its own bindable button, clear of Back and Forward")
         suite.expect(LogitechControl.gesture.buttonNumber == 5, "the gesture button arrives as button 5 (shown as Button 6)")
-        suite.expect(LogitechControl.decode(LogitechControl.defaultStorage) == [.gesture, .hapticPanel],
-                     "mode-shift stays native by default so the wheel keeps toggling ratchet")
+        suite.expect(LogitechControl.decode(LogitechControl.defaultStorage) == [.hapticPanel],
+                     "only the haptic panel is taken by default: the gesture button is native on recent MX mice and mode-shift keeps toggling ratchet")
         suite.expect(LogitechControl.decode(["00C3", "nonsense", "FFFF"]) == [.gesture],
                      "unknown stored controls are ignored")
 

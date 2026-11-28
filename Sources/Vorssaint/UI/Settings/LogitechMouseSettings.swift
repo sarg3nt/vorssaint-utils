@@ -125,6 +125,12 @@ struct LogitechMouseSection: View {
             ForEach(offeredControls) { control in
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle(text.name(of: control), isOn: binding(for: control))
+                    if control == .gesture {
+                        Text(text.gestureHint)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if controls.contains(control) {
                         Text(String(format: text.bindFootnoteFormat, buttonName(control)))
                             .font(.caption)

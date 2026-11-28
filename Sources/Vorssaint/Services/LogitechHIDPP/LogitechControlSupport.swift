@@ -27,9 +27,13 @@ enum LogitechControl: UInt16, CaseIterable, Identifiable {
         }
     }
 
-    /// Diverting mode-shift stops the wheel from toggling ratchet by itself,
-    /// so it stays native unless the user asks for it.
-    var defaultDiverted: Bool { self != .modeShift }
+    /// Only the haptic panel needs the driver by default. Its native output
+    /// is a keyboard chord, while recent MX mice (3S, 4) already report the
+    /// gesture button as a real Button 6, drags included, and diverting
+    /// mode-shift stops the wheel from toggling ratchet by itself. Older mice
+    /// whose gesture button sends a chord (MX Master 2S, issue #4451) can
+    /// still turn it on.
+    var defaultDiverted: Bool { self == .hapticPanel }
 
     var storageValue: String { String(format: "%04X", rawValue) }
 

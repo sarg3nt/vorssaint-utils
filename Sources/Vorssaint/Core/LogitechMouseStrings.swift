@@ -29,6 +29,8 @@ struct LogitechMouseStrings {
     let disengageLabel: String
     let torqueLabel: String
     let thumbwheelInvert: String
+    /// Under the gesture button switch.
+    let gestureHint: String
 }
 
 extension FeatureStrings {
@@ -85,7 +87,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "Ratchet mode",
         disengageLabel: "Free spin threshold",
         torqueLabel: "Ratchet force",
-        thumbwheelInvert: "Reverse thumb wheel direction"
+        thumbwheelInvert: "Reverse thumb wheel direction",
+        gestureHint: "Recent MX mice already send this as Button 6 on their own. Turn it on only if yours does not."
     )
 
     static let ptBR = LogitechMouseStrings(
@@ -111,7 +114,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "Modo catraca",
         disengageLabel: "Limite de giro livre",
         torqueLabel: "Força da catraca",
-        thumbwheelInvert: "Inverter a direção da roda lateral"
+        thumbwheelInvert: "Inverter a direção da roda lateral",
+        gestureHint: "Mouses MX recentes já enviam este botão como Botão 6 sozinhos. Ative apenas se o seu não enviar."
     )
 
     static let tr = LogitechMouseStrings(
@@ -137,7 +141,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "Mandal modu",
         disengageLabel: "Serbest dönüş eşiği",
         torqueLabel: "Mandal kuvveti",
-        thumbwheelInvert: "Başparmak tekerleğinin yönünü ters çevir"
+        thumbwheelInvert: "Başparmak tekerleğinin yönünü ters çevir",
+        gestureHint: "Yeni MX fareler bunu zaten kendiliğinden Düğme 6 olarak gönderir. Yalnızca sizinki göndermiyorsa açın."
     )
 
     static let ru = LogitechMouseStrings(
@@ -163,7 +168,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "Пошаговый режим",
         disengageLabel: "Порог свободного вращения",
         torqueLabel: "Сила щелчков",
-        thumbwheelInvert: "Обратное направление бокового колеса"
+        thumbwheelInvert: "Обратное направление бокового колеса",
+        gestureHint: "Новые мыши MX уже сами передают её как кнопку 6. Включайте, только если ваша этого не делает."
     )
 
     static let es = LogitechMouseStrings(
@@ -189,7 +195,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "Modo trinquete",
         disengageLabel: "Umbral de giro libre",
         torqueLabel: "Fuerza del trinquete",
-        thumbwheelInvert: "Invertir la dirección de la rueda lateral"
+        thumbwheelInvert: "Invertir la dirección de la rueda lateral",
+        gestureHint: "Los ratones MX recientes ya lo envían como Botón 6 por sí solos. Actívalo solo si el tuyo no lo hace."
     )
 
     static let sk = LogitechMouseStrings(
@@ -215,7 +222,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "Krokový režim",
         disengageLabel: "Prah voľného otáčania",
         torqueLabel: "Sila krokovania",
-        thumbwheelInvert: "Obrátiť smer bočného kolieska"
+        thumbwheelInvert: "Obrátiť smer bočného kolieska",
+        gestureHint: "Novšie myši MX ho už samy posielajú ako Tlačidlo 6. Zapnite to, len ak to vaša nerobí."
     )
 
     static let de = LogitechMouseStrings(
@@ -241,7 +249,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "Rastermodus",
         disengageLabel: "Schwelle für Freilauf",
         torqueLabel: "Rasterstärke",
-        thumbwheelInvert: "Daumenrad-Richtung umkehren"
+        thumbwheelInvert: "Daumenrad-Richtung umkehren",
+        gestureHint: "Neuere MX-Mäuse senden sie bereits selbst als Taste 6. Schalte dies nur ein, wenn deine das nicht tut."
     )
 
     static let fr = LogitechMouseStrings(
@@ -267,7 +276,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "Mode cranté",
         disengageLabel: "Seuil de rotation libre",
         torqueLabel: "Force des crans",
-        thumbwheelInvert: "Inverser le sens de la molette latérale"
+        thumbwheelInvert: "Inverser le sens de la molette latérale",
+        gestureHint: "Les souris MX récentes l’envoient déjà d’elles-mêmes comme Bouton 6. Activez-le seulement si la vôtre ne le fait pas."
     )
 
     static let it = LogitechMouseStrings(
@@ -293,7 +303,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "Modalità a scatti",
         disengageLabel: "Soglia di rotazione libera",
         torqueLabel: "Forza degli scatti",
-        thumbwheelInvert: "Inverti la direzione della rotella laterale"
+        thumbwheelInvert: "Inverti la direzione della rotella laterale",
+        gestureHint: "I mouse MX recenti lo inviano già da soli come Pulsante 6. Attivalo solo se il tuo non lo fa."
     )
 
     static let ja = LogitechMouseStrings(
@@ -319,7 +330,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "ラチェットモード",
         disengageLabel: "フリースピンのしきい値",
         torqueLabel: "ラチェットの強さ",
-        thumbwheelInvert: "サムホイールの方向を反転"
+        thumbwheelInvert: "サムホイールの方向を反転",
+        gestureHint: "最近の MX マウスはこのボタンを自らボタン 6 として送信します。お使いのマウスが送信しない場合のみオンにしてください。"
     )
 
     static let ko = LogitechMouseStrings(
@@ -345,7 +357,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "래칫 모드",
         disengageLabel: "프리 스핀 임계값",
         torqueLabel: "래칫 강도",
-        thumbwheelInvert: "엄지 휠 방향 반전"
+        thumbwheelInvert: "엄지 휠 방향 반전",
+        gestureHint: "최신 MX 마우스는 이 버튼을 자체적으로 버튼 6으로 보냅니다. 사용 중인 마우스가 그렇지 않을 때만 켜세요."
     )
 
     static let zhHans = LogitechMouseStrings(
@@ -371,7 +384,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "棘轮模式",
         disengageLabel: "自由滚动阈值",
         torqueLabel: "棘轮力度",
-        thumbwheelInvert: "反转拇指滚轮方向"
+        thumbwheelInvert: "反转拇指滚轮方向",
+        gestureHint: "较新的 MX 鼠标本身就会将它作为按键 6 发送。仅当你的鼠标不会这样做时才打开。"
     )
 
     static let zhTW = LogitechMouseStrings(
@@ -397,7 +411,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "棘輪模式",
         disengageLabel: "自由滾動門檻",
         torqueLabel: "棘輪力道",
-        thumbwheelInvert: "反轉拇指滾輪方向"
+        thumbwheelInvert: "反轉拇指滾輪方向",
+        gestureHint: "較新的 MX 滑鼠本身就會將它作為按鈕 6 傳送。只有在你的滑鼠不會這樣做時才開啟。"
     )
 
     static let zhHK = LogitechMouseStrings(
@@ -423,7 +438,8 @@ extension LogitechMouseStrings {
         ratchetLabel: "棘輪模式",
         disengageLabel: "自由滾動門檻",
         torqueLabel: "棘輪力度",
-        thumbwheelInvert: "反轉拇指滾輪方向"
+        thumbwheelInvert: "反轉拇指滾輪方向",
+        gestureHint: "較新的 MX 滑鼠本身已會將它作為按鈕 6 傳送。只有在你的滑鼠不會這樣做時才開啟。"
     )
 
     static let uk = LogitechMouseStrings(
@@ -449,6 +465,7 @@ extension LogitechMouseStrings {
         ratchetLabel: "Покроковий режим",
         disengageLabel: "Поріг вільного обертання",
         torqueLabel: "Сила кроків",
-        thumbwheelInvert: "Зворотний напрямок бічного коліщатка"
+        thumbwheelInvert: "Зворотний напрямок бічного коліщатка",
+        gestureHint: "Нові миші MX уже самі надсилають її як кнопку 6. Вмикайте, лише якщо ваша цього не робить."
     )
 }
