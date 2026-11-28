@@ -16,12 +16,15 @@ struct KeyboardDiagramView: View {
     @Binding var editingKey: UInt16?
     let text: KeyLayersStrings
     let onChange: (KeyLayer) -> Void
+    @ObservedObject private var legends = KeyLegends.shared
+    /// The Mac's own layout, so ISO and JIS keys can be clicked too.
+    private let caps = KeyboardLayoutGeometry.macBook(.current())
 
     var body: some View {
         GeometryReader { proxy in
             let unit = proxy.size.width / KeyboardLayoutGeometry.width
             ZStack(alignment: .topLeading) {
-                ForEach(KeyboardLayoutGeometry.macBookANSI, id: \.keyCode) { cap in
+                ForEach(caps, id: \.keyCode) { cap in
                     capView(cap, unit: unit)
                         .frame(width: cap.frame.width * unit - 4, height: cap.frame.height * unit - 4)
                         .offset(x: cap.frame.minX * unit + 2, y: cap.frame.minY * unit + 2)
@@ -44,12 +47,13 @@ struct KeyboardDiagramView: View {
         switch layer.primaryMapping(for: keyCode)?.output {
         case nil: return .normal
         case .blocked?: return .blank
-        case let output?: return .assigned(KeyLayerKeys.legend(for: output))
+        case let output?: return .assigned(KeyLayerKeys.legend(for: output, translate: legends.legend(for:)))
         }
     }
 
     private func baseLegend(_ keyCode: UInt16) -> String {
-        keyCode == UInt16(kVK_Function) ? "fn" : KeyLayerKeys.names[keyCode]?.legend ?? ""
+        keyCode == UInt16(kVK_Function) ? "fn"
+            : legends.legend(for: keyCode) ?? KeyLayerKeys.names[keyCode]?.legend ?? ""
     }
 
     @ViewBuilder

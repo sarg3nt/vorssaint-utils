@@ -66,6 +66,9 @@ struct KeyLayersSettings: View {
                     actionRow(configuration.layers[index].id)
                 }
             }
+            if enabled {
+                MouseExceptionsList(scope: .keyLayers)
+            }
         }
         .formStyle(.grouped)
         // Without this the monitor never polls on this page, so the Secure
@@ -117,6 +120,10 @@ struct KeyLayersSettings: View {
             warning(text.statusInconsistent)
         case .systemRefused:
             warning(text.statusSystemRefused)
+        case .pausedForApplication:
+            Label(FeatureStrings.mouseExceptions(l10n.language).pausedKeyLayers, systemImage: "pause.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         case .off, .running:
             EmptyView()
         }

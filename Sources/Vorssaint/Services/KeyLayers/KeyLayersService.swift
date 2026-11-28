@@ -14,6 +14,8 @@ enum KeyLayersStatus: Equatable {
     case off
     case running
     case needsAccessibility
+    /// An app on the feature's "apps to leave alone" list is open.
+    case pausedForApplication
     case waitingForKeyboard
     /// Another mapping (the Super Key, or one made elsewhere) already owns these
     /// layer keys, by key code.
@@ -77,6 +79,7 @@ final class KeyLayersService: ObservableObject {
     private var mappingPendingTap = false
     private var wakeObserver: NSObjectProtocol?
     private var keyboardRetry: DispatchWorkItem?
+    private var exceptionObservation: AnyCancellable?
 
     /// Writes happen off main, in order. `mappingGuard` is touched only there.
     private let mappingQueue = DispatchQueue(label: "com.vorssaint.utils.key-layers-mapping")
@@ -94,12 +97,22 @@ final class KeyLayersService: ObservableObject {
             && defaults.bool(forKey: DefaultsKey.keyLayersEnabled)
             && SessionActivity.shared.isActive
         guard enabled else {
+            syncExceptionMonitoring(enabled: false)
             stop()
             return
         }
         guard AXIsProcessTrusted() else {
+            syncExceptionMonitoring(enabled: false)
             stop()
             status = .needsAccessibility
+            return
+        }
+        // Like the Super Key, layers pause while a selected app is open at all,
+        // not only in front: the layer key is remapped for the whole system,
+        // and rewriting the table on every app switch would race the typing.
+        if syncExceptionMonitoring(enabled: true) {
+            stop()
+            status = .pausedForApplication
             return
         }
         let superKeyOn = AppFeature.superKey.isAvailable && defaults.bool(forKey: DefaultsKey.superKeyEnabled)
@@ -185,6 +198,28 @@ final class KeyLayersService: ObservableObject {
         activeLayerIDs = []
         lockedLayerIDs = []
         KeyLayerHUD.shared.update()
+    }
+
+    /// Keeps the app-exception list watched while the feature is on, and
+    /// answers whether one of its apps is open now. Tracking outlives a pause,
+    /// so the last of those apps quitting brings layers back.
+    @discardableResult
+    private func syncExceptionMonitoring(enabled: Bool) -> Bool {
+        let exceptions = MouseAppExceptions.shared
+        if enabled {
+            if exceptionObservation == nil {
+                exceptionObservation = exceptions.$runningScopes
+                    .map { $0.contains(.keyLayers) }
+                    .removeDuplicates()
+                    .dropFirst()
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self] _ in self?.syncWithPreferences() }
+            }
+        } else {
+            exceptionObservation = nil
+        }
+        exceptions.setSourceTracking(enabled, for: .keyLayers)
+        return enabled && exceptions.runningScopes.contains(.keyLayers)
     }
 
     // MARK: - Mapping

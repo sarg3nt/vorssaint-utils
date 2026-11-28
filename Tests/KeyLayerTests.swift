@@ -544,20 +544,32 @@ enum KeyLayerSupportTests {
     }
 
     private static func geometry(_ suite: TestSuite) {
-        let caps = KeyboardLayoutGeometry.macBookANSI
-        suite.expect(Set(caps.map(\.keyCode)).count == caps.count, "every key appears once")
+        for kind in [KeyboardLayoutKind.ansi, .iso, .jis] { layout(suite, kind) }
+        let iso = Set(KeyboardLayoutGeometry.macBook(.iso).map(\.keyCode))
+        let jis = Set(KeyboardLayoutGeometry.macBook(.jis).map(\.keyCode))
+        suite.expect(iso.contains(key(kVK_ISO_Section)) && iso.contains(key(kVK_ANSI_Grave)),
+                     "iso draws the section key and the key left of z")
+        suite.expect([kVK_JIS_Yen, kVK_JIS_Underscore, kVK_JIS_Eisu, kVK_JIS_Kana].allSatisfy { jis.contains(key($0)) },
+                     "jis draws yen, underscore, eisu and kana")
+    }
+
+    private static func layout(_ suite: TestSuite, _ kind: KeyboardLayoutKind) {
+        let caps = KeyboardLayoutGeometry.macBook(kind)
+        suite.expect(Set(caps.map(\.keyCode)).count == caps.count, "\(kind): every key appears once")
         var overlaps = false
         for (i, a) in caps.enumerated() {
             for b in caps[(i + 1)...] where a.frame.insetBy(dx: 0.01, dy: 0.01).intersects(b.frame) { overlaps = true }
         }
-        suite.expect(!overlaps, "no two keys overlap")
+        suite.expect(!overlaps, "\(kind): no two keys overlap")
         suite.expect(caps.allSatisfy { $0.frame.maxX <= KeyboardLayoutGeometry.width + 0.001
                                        && $0.frame.maxY <= KeyboardLayoutGeometry.height + 0.001 },
-                     "every key fits the board")
-        suite.expect([KeyLayerKeys.capsLock, key(kVK_RightOption), key(kVK_RightCommand)]
+                     "\(kind): every key fits the board")
+        let expected = kind == .jis ? [KeyLayerKeys.capsLock, key(kVK_RightCommand)]  // JIS has no right Option
+            : [KeyLayerKeys.capsLock, key(kVK_RightOption), key(kVK_RightCommand)]
+        suite.expect(expected
                          .allSatisfy { keyCode in caps.contains { $0.keyCode == keyCode } },
-                     "the layer keys a MacBook has are drawn")
+                     "\(kind): the layer keys a MacBook has are drawn")
         suite.expect(!caps.contains { [kVK_F1, kVK_F5, kVK_F12].contains(Int($0.keyCode)) },
-                     "the function row is not drawn")
+                     "\(kind): the function row is not drawn")
     }
 }
