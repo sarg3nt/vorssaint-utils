@@ -17,7 +17,8 @@ enum LogitechSessionState: Equatable {
     case ready
     /// Other host software keeps taking the controls back.
     case conflict
-    /// No reprogrammable controls; battery and wheel settings may still work.
+    /// No reprogrammable controls, or no HID++ 2.0 at all. Battery and wheel
+    /// settings still work when the mouse has them.
     case unsupported
     /// Asleep, switched off, out of range or unplugged.
     case disconnected
@@ -34,26 +35,46 @@ struct LogitechSessionSettings: Equatable {
     var divertedControls: Set<LogitechControl>
     var dpi: Int?
     var smartShift: SmartShift?
-    /// Reverses the thumb wheel in the mouse, which still scrolls natively.
-    var thumbwheelInverted = false
+    /// Reverses the thumb wheel in the mouse itself; it keeps scrolling
+    /// natively. Off leaves the direction the mouse had.
+    var reverseThumbwheel = false
 }
 
 /// One HID++ 2.0 mouse: a Bolt receiver slot, or a Bluetooth LE mouse at
-/// index 0xFF. It finds the features it needs, hands back anything a previous
-/// driver left diverted, diverts the wanted controls and re-arms them whenever
-/// the mouse reports that it lost its host configuration (sleep, power switch,
-/// reconnect). Every diversion is temporary, so even a crash heals on the
-/// mouse's next power cycle.
+/// index 0xFF (issues #4451, #2510).
 ///
-/// Requests go out one at a time, tagged with this app's software ID, so a
-/// reply is never confused with traffic from other host software sharing the
-/// device. Everything runs on the caller's thread (the main run loop).
+/// A probe finds the features the mouse has, hands back anything a previous
+/// driver left diverted, diverts the wanted controls and writes the chosen
+/// wheel and DPI settings. Every diversion is temporary: the mouse forgets it
+/// when it sleeps or reconnects and announces that, which re-arms the session;
+/// a crashed app leaves nothing the next power cycle does not undo. `release`
+/// hands every control back and restores the DPI, SmartShift and thumb wheel
+/// values the mouse had before this app changed them.
+///
+/// Requests go out one at a time, each with its own software ID from this
+/// app's range, so a late or duplicate reply can never answer a later request
+/// and other host software's traffic is told apart from ours. Everything runs
+/// on the caller's thread (the main run loop).
 final class LogitechDeviceSession {
-    static let softwareID: UInt8 = 0x0B
+    /// Software IDs this app stamps on requests. Linux claims 0x1, 0 marks
+    /// notifications, and the lower half is left to other host software so
+    /// its replies are recognised as foreign.
+    static let softwareIDs: ClosedRange<UInt8> = 0x8...0xF
     static let requestTimeout: TimeInterval = 1
     /// OpenLogi waits this long after a reconfiguration broadcast before
     /// re-diverting; earlier writes can be lost while the link settles.
     static let rearmDelay: TimeInterval = 0.2
+
+    /// A request's outcome. A refusal carries the device's error.
+    enum Reply {
+        case answered(HIDPPFrame)
+        case refused(HIDPPError)
+
+        var frame: HIDPPFrame? {
+            if case .answered(let frame) = self { return frame }
+            return nil
+        }
+    }
 
     let deviceIndex: UInt8
     private let transport: HIDPPTransporting
@@ -68,10 +89,9 @@ final class LogitechDeviceSession {
     private(set) var availableControls: [HIDPPControlInfo] = []
     private(set) var divertedControls: [LogitechControl] = []
     private(set) var dpiRange: HIDPPDPIRange?
-    private(set) var currentDPI: Int?
-    private(set) var smartShift: HIDPPSmartShift?
-    private(set) var smartShiftCapabilities: HIDPPSmartShiftCapabilities?
-    private var thumbwheelStatus: (diverted: Bool, inverted: Bool)?
+    private(set) var tunableTorque = false
+
+    var hasSmartShift: Bool { features[.smartShiftEnhanced] != nil }
 
     /// Synthetic button presses and releases to post, in order.
     var onTransitions: (([LogitechButtonTransition]) -> Void)?
@@ -80,12 +100,24 @@ final class LogitechDeviceSession {
     var onChange: (() -> Void)?
 
     private var features: [HIDPPFeature: UInt8] = [:]
+    /// Name, features and controls are read once per session; a re-arm only
+    /// pings, reclaims and writes the settings again.
+    private var identified = false
     private var held: Set<UInt16> = []
     private var limiter = RedivertLimiter()
-    private var queue: [(call: HIDPPCall, completion: (HIDPPFrame?) -> Void)] = []
-    private var inFlight: (call: HIDPPCall, completion: (HIDPPFrame?) -> Void, token: Int, retried: Bool)?
-    private var nextToken = 0
+    private var queue: [(call: HIDPPCall, completion: (Reply) -> Void)] = []
+    private var inFlight: (call: HIDPPCall, completion: (Reply) -> Void, softwareID: UInt8, retried: Bool)?
+    private var nextSoftwareID = LogitechDeviceSession.softwareIDs.lowerBound
     private var rearmToken = 0
+
+    /// What the mouse had before this app wrote anything, read on the first
+    /// probe, so turning a setting off or releasing puts it back.
+    private var originalDPI: Int?
+    private var originalSmartShift: HIDPPSmartShift?
+    private var originalThumbwheelInverted: Bool?
+    private var thumbwheel: (diverted: Bool, inverted: Bool)?
+    private var wroteDPI = false
+    private var wroteSmartShift = false
 
     private static let wantedFeatures: [HIDPPFeature] = [
         .deviceName, .unifiedBattery, .reprogControlsV4, .wirelessStatus,
@@ -106,92 +138,137 @@ final class LogitechDeviceSession {
         self.schedule = schedule
     }
 
-    var featureIndices: [HIDPPFeature: UInt8] { features }
+    // MARK: - Lifecycle
 
-    // MARK: Lifecycle
-
-    /// Probes from scratch. Also the re-arm path: the mouse forgets every
-    /// diversion when it sleeps or reconnects.
+    /// Probes the mouse and applies the settings. Also the re-arm path, since
+    /// the mouse forgets every diversion when it sleeps or reconnects: any
+    /// held button is released first, so a reconnect mid-press never leaves
+    /// one stuck down.
     func start() {
-        queue.removeAll()
-        inFlight = nil
+        dropPendingWork()
+        releaseHeld()
+        divertedControls = []
+        limiter = RedivertLimiter()
         state = .probing
         onChange?()
         request(HIDPPRequest.ping(data: 0x5A)) { [weak self] reply in
             guard let self else { return }
-            guard reply != nil else { return self.markDisconnected() }
-            self.resolve(Self.wantedFeatures[...]) { self.readIdentity() }
+            switch reply {
+            case .answered:
+                if self.identified {
+                    self.reclaimControls(LogitechControlSupport.reclaimableControls[...])
+                } else {
+                    self.resolve(Self.wantedFeatures[...]) { self.readIdentity() }
+                }
+            case .refused(let error) where error.isLegacy:
+                // Only a directly addressed device gets here (a receiver's
+                // refusal already marked the slot disconnected): it speaks
+                // HID++ 1.0 at most, so there is nothing to drive.
+                self.finishProbe(as: .unsupported)
+            case .refused:
+                self.markDisconnected()
+            }
         }
     }
 
-    /// Applies new preferences to a ready mouse without probing again.
+    /// Debounced re-arm for "the mouse came back" signals, which often arrive
+    /// in pairs (a receiver's arrival notice and the mouse's own broadcast).
+    func rearm() {
+        rearmToken += 1
+        let token = rearmToken
+        schedule(Self.rearmDelay) { [weak self] in
+            guard let self, self.rearmToken == token else { return }
+            self.start()
+        }
+    }
+
+    /// Applies new preferences to a ready mouse without probing again. A
+    /// session stepped aside for another driver gets a fresh chance, since
+    /// preference syncs follow that driver quitting.
     func update(settings: LogitechSessionSettings) {
         let previous = self.settings
         self.settings = settings
-        guard state == .ready || state == .unsupported, previous != settings else { return }
-        apply(previous: previous)
+        switch state {
+        case .conflict:
+            start()
+        case .ready, .unsupported:
+            if previous != settings { apply(previous: previous) }
+        case .probing, .disconnected:
+            break
+        }
     }
 
     func refreshBattery() {
         guard state == .ready || state == .unsupported, let index = features[.unifiedBattery] else { return }
         request(HIDPPRequest.batteryStatus(index: index)) { [weak self] reply in
-            guard let self, let reply, let battery = HIDPPParse.unifiedBattery(reply) else { return }
+            guard let self, let frame = reply.frame, let battery = HIDPPParse.unifiedBattery(frame) else { return }
             self.battery = battery
             self.onChange?()
         }
     }
 
-    /// Hands every diverted control back to the mouse right now. Used on quit,
-    /// when the feature is turned off and when the user unticks a control.
-    /// Writes go out without waiting: the app may be about to exit.
+    /// Hands every diverted control back and restores what this app changed,
+    /// on quit, when the feature stops and when another driver takes over.
+    /// Writes go out without waiting for replies: the app may be about to exit.
     func release() {
+        var writes: [HIDPPCall] = []
         if let index = features[.reprogControlsV4] {
-            for control in divertedControls {
-                _ = transport.send(frame(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false)))
-            }
+            writes += divertedControls.map { HIDPPRequest.setReporting(index: index, cid: $0.rawValue, divert: false) }
         }
+        writes += restoreCalls()
+        dropPendingWork()
+        for call in writes { _ = transport.send(frame(call, softwareID: takeSoftwareID())) }
         divertedControls = []
+        wroteDPI = false
+        wroteSmartShift = false
         releaseHeld()
-        queue.removeAll()
-        inFlight = nil
-        rearmToken += 1
     }
 
     /// The device vanished; nothing can be sent, but held buttons still need
     /// their releases.
     func deviceRemoved() {
-        divertedControls = []
         markDisconnected()
     }
 
-    // MARK: Input
+    // MARK: - Input
 
     /// Every input report from the interface this mouse lives on.
     func handle(report: [UInt8]) {
         guard let frame = HIDPPFrame(report: report), addressesThisDevice(frame) else { return }
 
         if let pending = inFlight {
-            if frame.softwareID == Self.softwareID,
-               frame.featureIndex == pending.call.featureIndex,
-               frame.function == pending.call.function {
-                return complete(with: frame)
+            if frame.softwareID == pending.softwareID, Self.answers(frame, pending.call) {
+                return complete(with: .answered(frame))
             }
-            if let error = HIDPPError.parse(frame), error.softwareID == Self.softwareID,
+            if let error = HIDPPError.parse(frame), error.softwareID == pending.softwareID,
                error.featureIndex == pending.call.featureIndex, error.function == pending.call.function {
-                return complete(with: nil)
+                return complete(with: .refused(error))
             }
         }
 
         if frame.isNotification {
             handleNotification(frame)
-        } else if frame.softwareID != Self.softwareID {
+        } else if !Self.softwareIDs.contains(frame.softwareID) {
             handleForeignReply(frame)
         }
+        // Anything else is a late reply to one of our own requests that was
+        // already retried or dropped; it answers nothing now.
     }
 
     private func addressesThisDevice(_ frame: HIDPPFrame) -> Bool {
         frame.deviceIndex == deviceIndex
             || (acceptsDirectAliases && (frame.deviceIndex == 0x00 || frame.deviceIndex == 0xFF))
+    }
+
+    /// Whether a reply with the right software ID really answers `call`.
+    /// Replies that echo part of the request (a ping's data byte, the control
+    /// a reporting call names) must echo it back.
+    private static func answers(_ frame: HIDPPFrame, _ call: HIDPPCall) -> Bool {
+        guard frame.featureIndex == call.featureIndex, frame.function == call.function else { return false }
+        if call.featureIndex == 0, call.function == 1 {
+            return frame.parameters.count > 2 && frame.parameters[2] == call.parameters[2]
+        }
+        return true
     }
 
     private func handleNotification(_ frame: HIDPPFrame) {
@@ -206,45 +283,38 @@ final class LogitechDeviceSession {
             self.battery = battery
             onChange?()
         } else if frame.featureIndex == features[.wirelessStatus], frame.function == 0 {
-            scheduleRearm()
+            rearm()
         }
     }
 
     /// Another program changed one of our controls' reporting. Take it back a
-    /// few times (it may be a one-off), then step aside and say so.
+    /// few times (it may be a one-off), then step aside: hand back every other
+    /// control this app still holds, so none is left diverted with nobody
+    /// translating it, and say so.
     private func handleForeignReply(_ frame: HIDPPFrame) {
-        guard state == .ready, frame.featureIndex == features[.reprogControlsV4], frame.function == 3,
-              let cid = HIDPPParse.reportingChange(frame),
-              let control = divertedControls.first(where: { $0.rawValue == cid }),
-              let index = features[.reprogControlsV4] else { return }
+        guard state == .ready, let index = features[.reprogControlsV4], frame.featureIndex == index,
+              frame.function == 3, let cid = HIDPPParse.reportingControl(frame),
+              divertedControls.contains(where: { $0.rawValue == cid }) else { return }
         if limiter.allow(at: now()) {
-            request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true)) { _ in }
-        } else {
-            divertedControls = []
-            releaseHeld()
-            state = .conflict
-            onChange?()
+            request(HIDPPRequest.setReporting(index: index, cid: cid, divert: true)) { _ in }
+            return
         }
+        for control in divertedControls where control.rawValue != cid {
+            request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false)) { _ in }
+        }
+        divertedControls = []
+        releaseHeld()
+        state = .conflict
+        onChange?()
     }
 
-    private func scheduleRearm() {
-        rearmToken += 1
-        let token = rearmToken
-        schedule(Self.rearmDelay) { [weak self] in
-            guard let self, self.rearmToken == token else { return }
-            self.divertedControls = []
-            self.releaseHeld()
-            self.start()
-        }
-    }
-
-    // MARK: Probe
+    // MARK: - Probe
 
     private func resolve(_ remaining: ArraySlice<HIDPPFeature>, then done: @escaping () -> Void) {
         guard let feature = remaining.first else { return done() }
         request(HIDPPRequest.getFeature(feature)) { [weak self] reply in
             guard let self else { return }
-            if let reply, let found = HIDPPParse.rootFeature(reply) { self.features[feature] = found.index }
+            if let index = reply.frame.flatMap(HIDPPParse.rootFeatureIndex) { self.features[feature] = index }
             self.resolve(remaining.dropFirst(), then: done)
         }
     }
@@ -253,9 +323,10 @@ final class LogitechDeviceSession {
         guard let index = features[.deviceName] else { return readBattery() }
         request(HIDPPRequest.nameLength(index: index)) { [weak self] reply in
             guard let self else { return }
-            guard let reply, let length = HIDPPParse.nameLength(reply), length > 0 else { return self.readBattery() }
+            guard let length = reply.frame.flatMap(HIDPPParse.leadingCount), length > 0 else { return self.readBattery() }
             self.readName(index: index, length: length, collected: []) { bytes in
-                self.name = String(decoding: bytes, as: UTF8.self)
+                let name = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .controlCharacters)
+                self.name = name.isEmpty ? nil : name
                 self.readBattery()
             }
         }
@@ -264,8 +335,8 @@ final class LogitechDeviceSession {
     private func readName(index: UInt8, length: Int, collected: [UInt8], done: @escaping ([UInt8]) -> Void) {
         guard collected.count < length, collected.count <= 0xFF else { return done(collected) }
         request(HIDPPRequest.nameChunk(index: index, offset: UInt8(collected.count))) { [weak self] reply in
-            guard let self, let reply, !reply.parameters.isEmpty else { return done(collected) }
-            let chunk = reply.parameters.prefix(length - collected.count)
+            guard let self, let frame = reply.frame, !frame.parameters.isEmpty else { return done(collected) }
+            let chunk = frame.parameters.prefix(length - collected.count)
             self.readName(index: index, length: length, collected: collected + chunk, done: done)
         }
     }
@@ -274,7 +345,7 @@ final class LogitechDeviceSession {
         guard let index = features[.unifiedBattery] else { return readControls() }
         request(HIDPPRequest.batteryStatus(index: index)) { [weak self] reply in
             guard let self else { return }
-            if let reply { self.battery = HIDPPParse.unifiedBattery(reply) }
+            self.battery = reply.frame.flatMap(HIDPPParse.unifiedBattery)
             self.readControls()
         }
     }
@@ -283,7 +354,7 @@ final class LogitechDeviceSession {
         guard let index = features[.reprogControlsV4] else { return readWheelSettings() }
         request(HIDPPRequest.controlCount(index: index)) { [weak self] reply in
             guard let self else { return }
-            let count = reply.flatMap(HIDPPParse.controlCount) ?? 0
+            let count = reply.frame.flatMap(HIDPPParse.leadingCount) ?? 0
             self.readControlInfo(index: index, slot: 0, count: count, found: [])
         }
     }
@@ -291,72 +362,34 @@ final class LogitechDeviceSession {
     private func readControlInfo(index: UInt8, slot: Int, count: Int, found: [HIDPPControlInfo]) {
         guard slot < count, slot <= 0xFF else {
             availableControls = found
-            return reclaimControls(Array(LogitechControlSupport.reclaimableControls))
+            return readWheelSettings()
         }
         request(HIDPPRequest.controlInfo(index: index, slot: UInt8(slot))) { [weak self] reply in
             guard let self else { return }
-            let info = reply.flatMap(HIDPPParse.controlInfo)
+            let info = reply.frame.flatMap(HIDPPParse.controlInfo)
             self.readControlInfo(index: index, slot: slot + 1, count: count, found: found + (info.map { [$0] } ?? []))
         }
     }
 
-    /// Hands back controls a previous driver left diverted and this app does
-    /// not want, so they work natively again without a mouse power cycle.
-    private func reclaimControls(_ remaining: [UInt16]) {
-        guard let index = features[.reprogControlsV4] else { return reclaimWheels() }
-        let divertable = Set(availableControls.filter(\.isDivertable).map(\.cid))
-        let wanted = Set(settings.divertedControls.map(\.rawValue))
-        guard let cid = remaining.first(where: { divertable.contains($0) && !wanted.contains($0) }) else {
-            return reclaimWheels()
-        }
-        let rest = Array(remaining.drop { $0 != cid }.dropFirst())
-        request(HIDPPRequest.controlReporting(index: index, cid: cid)) { [weak self] reply in
-            guard let self else { return }
-            if let reply, let status = HIDPPParse.controlIsDiverted(reply), status.cid == cid, status.diverted {
-                self.request(HIDPPRequest.setReporting(index: index, cid: cid, divert: false)) { _ in
-                    self.reclaimControls(rest)
-                }
-            } else {
-                self.reclaimControls(rest)
+    /// DPI range and SmartShift capabilities, plus the values the mouse had
+    /// before this app wrote anything.
+    private func readWheelSettings() {
+        readDPI { [weak self] in
+            self?.readSmartShift {
+                guard let self else { return }
+                self.identified = true
+                self.reclaimControls(LogitechControlSupport.reclaimableControls[...])
             }
         }
-    }
-
-    /// A thumbwheel or main wheel left diverted by another driver stops
-    /// scrolling once that driver quits. The main wheel is handed back here;
-    /// the thumbwheel's state is read and set in `apply`, together with the
-    /// direction the user chose.
-    private func reclaimWheels() {
-        readThumbwheel { [weak self] in self?.reclaimHiResWheel { self?.readWheelSettings() } }
-    }
-
-    private func readThumbwheel(then done: @escaping () -> Void) {
-        guard let index = features[.thumbwheel] else { return done() }
-        request(HIDPPRequest.thumbwheelStatus(index: index)) { [weak self] reply in
-            self?.thumbwheelStatus = reply.flatMap(HIDPPParse.thumbwheelStatus)
-            done()
-        }
-    }
-
-    private func reclaimHiResWheel(then done: @escaping () -> Void) {
-        guard let index = features[.hiResWheel] else { return done() }
-        request(HIDPPRequest.hiResWheelMode(index: index)) { [weak self] reply in
-            guard let self, let mode = reply?.parameters.first, mode & 0x01 != 0 else { return done() }
-            self.request(HIDPPRequest.setHiResWheelMode(index: index, mode: mode & ~0x01)) { _ in done() }
-        }
-    }
-
-    private func readWheelSettings() {
-        readDPI { [weak self] in self?.readSmartShift { self?.apply(previous: nil) } }
     }
 
     private func readDPI(then done: @escaping () -> Void) {
         guard let index = features[.adjustableDPI] else { return done() }
         request(HIDPPRequest.dpiList(index: index)) { [weak self] reply in
             guard let self else { return }
-            self.dpiRange = reply.flatMap(HIDPPParse.dpiRange)
+            self.dpiRange = reply.frame.flatMap(HIDPPParse.dpiRange)
             self.request(HIDPPRequest.currentDPI(index: index)) { reply in
-                self.currentDPI = reply.flatMap(HIDPPParse.currentDPI)
+                self.originalDPI = reply.frame.flatMap(HIDPPParse.currentDPI)
                 done()
             }
         }
@@ -366,102 +399,207 @@ final class LogitechDeviceSession {
         guard let index = features[.smartShiftEnhanced] else { return done() }
         request(HIDPPRequest.smartShiftCapabilities(index: index)) { [weak self] reply in
             guard let self else { return }
-            self.smartShiftCapabilities = reply.flatMap(HIDPPParse.smartShiftCapabilities)
+            self.tunableTorque = reply.frame.flatMap(HIDPPParse.smartShiftTunableTorque) ?? false
             self.request(HIDPPRequest.smartShiftStatus(index: index)) { reply in
-                self.smartShift = reply.flatMap(HIDPPParse.smartShift)
+                self.originalSmartShift = reply.frame.flatMap(HIDPPParse.smartShift)
                 done()
             }
         }
     }
 
-    // MARK: Apply
+    // MARK: - Reclaim
+
+    /// Hands back controls a previous driver (Logi Options+, BetterMouse, a
+    /// crashed run) left diverted and this app does not want, so they work
+    /// natively again without a mouse power cycle.
+    private func reclaimControls(_ remaining: ArraySlice<UInt16>) {
+        guard let index = features[.reprogControlsV4] else { return reclaimWheels() }
+        let divertable = Set(availableControls.filter(\.isDivertable).map(\.cid))
+        let wanted = Set(settings.divertedControls.map(\.rawValue))
+        guard let position = remaining.firstIndex(where: { divertable.contains($0) && !wanted.contains($0) }) else {
+            return reclaimWheels()
+        }
+        let cid = remaining[position]
+        let rest = remaining[(position + 1)...]
+        request(HIDPPRequest.controlReporting(index: index, cid: cid)) { [weak self] reply in
+            guard let self else { return }
+            if let status = reply.frame.flatMap(HIDPPParse.controlIsDiverted), status.cid == cid, status.diverted {
+                self.request(HIDPPRequest.setReporting(index: index, cid: cid, divert: false)) { _ in
+                    self.reclaimControls(rest)
+                }
+            } else {
+                self.reclaimControls(rest)
+            }
+        }
+    }
+
+    /// A thumb wheel or main wheel left diverted by another driver stops
+    /// scrolling once that driver quits. The main wheel is handed back here;
+    /// the thumb wheel's state is read and set in `apply`, together with the
+    /// direction the user chose.
+    private func reclaimWheels() {
+        readThumbwheel { [weak self] in
+            self?.reclaimHiResWheel { self?.apply(previous: nil) }
+        }
+    }
+
+    private func readThumbwheel(then done: @escaping () -> Void) {
+        guard let index = features[.thumbwheel] else { return done() }
+        request(HIDPPRequest.thumbwheelStatus(index: index)) { [weak self] reply in
+            guard let self else { return }
+            self.thumbwheel = reply.frame.flatMap(HIDPPParse.thumbwheelStatus)
+            if self.originalThumbwheelInverted == nil { self.originalThumbwheelInverted = self.thumbwheel?.inverted }
+            done()
+        }
+    }
+
+    private func reclaimHiResWheel(then done: @escaping () -> Void) {
+        guard let index = features[.hiResWheel] else { return done() }
+        request(HIDPPRequest.hiResWheelMode(index: index)) { [weak self] reply in
+            guard let self, let mode = reply.frame?.parameters.first, mode & 0x01 != 0 else { return done() }
+            self.request(HIDPPRequest.setHiResWheelMode(index: index, mode: mode & ~0x01)) { _ in done() }
+        }
+    }
+
+    // MARK: - Apply
 
     /// Brings the mouse in line with `settings`. With `previous == nil` (a
     /// fresh probe or re-arm) everything wanted is written; otherwise only
-    /// what changed.
+    /// what changed, and a setting switched off goes back to the mouse's own
+    /// value. State follows the mouse's replies, so a refused write never
+    /// shows as applied.
     private func apply(previous: LogitechSessionSettings?) {
-        if let index = features[.reprogControlsV4] {
-            let wanted = LogitechControlSupport.controlsToDivert(available: availableControls,
-                                                                  enabled: settings.divertedControls)
-            let dropped = divertedControls.filter { !wanted.contains($0) }
-            let added = previous == nil ? wanted : wanted.filter { !divertedControls.contains($0) }
-            for control in dropped {
-                let releases = LogitechControlSupport.releaseAll(held.intersection([control.rawValue]))
-                held.remove(control.rawValue)
-                if !releases.isEmpty { onTransitions?(releases) }
-                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false)) { _ in }
-            }
-            for control in added {
-                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true)) { _ in }
-            }
-            divertedControls = wanted
-        }
-
-        if let index = features[.thumbwheel] {
-            let inverted = settings.thumbwheelInverted
-            let needsWrite = previous.map { $0.thumbwheelInverted != inverted }
-                ?? (thumbwheelStatus.map { $0.diverted || $0.inverted != inverted } ?? false)
-            if needsWrite {
-                request(HIDPPRequest.thumbwheelNative(index: index, inverted: inverted)) { [weak self] reply in
-                    guard reply != nil else { return }
-                    self?.thumbwheelStatus = (false, inverted)
-                }
-            }
-        }
-
-        if let dpi = settings.dpi, previous == nil || previous?.dpi != dpi,
-           let index = features[.adjustableDPI] {
-            let target = dpiRange?.nearest(to: dpi) ?? dpi
-            request(HIDPPRequest.setDPI(index: index, dpi: target)) { [weak self] reply in
-                guard let self, reply != nil else { return }
-                self.currentDPI = target
-                self.onChange?()
-            }
-        }
-
-        if let wanted = settings.smartShift, previous == nil || previous?.smartShift != wanted,
-           let index = features[.smartShiftEnhanced] {
-            let tunable = smartShiftCapabilities?.tunableTorque ?? false
-            let disengage = LogitechControlSupport.clampedAutoDisengage(wanted.autoDisengage)
-            let torque = tunable ? LogitechControlSupport.clampedTorque(wanted.torque) : 0
-            request(HIDPPRequest.setSmartShift(index: index, ratchet: wanted.ratchet,
-                                               autoDisengage: disengage, torque: torque)) { [weak self] reply in
-                guard let self, reply != nil else { return }
-                self.smartShift = HIDPPSmartShift(ratchet: wanted.ratchet, autoDisengage: disengage,
-                                                  torque: tunable ? torque : (self.smartShift?.torque ?? 0))
-                self.onChange?()
-            }
-        }
-
-        if previous == nil {
-            state = features[.reprogControlsV4] == nil ? .unsupported : .ready
-        }
+        applyControls(fresh: previous == nil)
+        applyThumbwheel()
+        applyDPI(previous: previous)
+        applySmartShift(previous: previous)
+        if previous == nil { finishProbe(as: features[.reprogControlsV4] == nil ? .unsupported : .ready) }
         onChange?()
     }
 
-    // MARK: Requests
-
-    private func frame(_ call: HIDPPCall) -> [UInt8] {
-        HIDPPFrame(deviceIndex: deviceIndex, featureIndex: call.featureIndex, function: call.function,
-                   softwareID: Self.softwareID, parameters: call.parameters).encoded(longOnly: transport.longOnly)
+    private func applyControls(fresh: Bool) {
+        guard let index = features[.reprogControlsV4] else { return }
+        let wanted = LogitechControlSupport.controlsToDivert(available: availableControls,
+                                                             enabled: settings.divertedControls)
+        for control in divertedControls where !wanted.contains(control) {
+            let releases = LogitechControlSupport.releaseAll(held.intersection([control.rawValue]))
+            held.remove(control.rawValue)
+            if !releases.isEmpty { onTransitions?(releases) }
+            request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false)) { [weak self] reply in
+                guard let self, reply.frame != nil else { return }
+                self.divertedControls.removeAll { $0 == control }
+                self.onChange?()
+            }
+        }
+        for control in wanted where fresh || !divertedControls.contains(control) {
+            request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true)) { [weak self] reply in
+                guard let self, reply.frame != nil, !self.divertedControls.contains(control) else { return }
+                self.divertedControls = LogitechControl.allCases.filter { $0 == control || self.divertedControls.contains($0) }
+                self.onChange?()
+            }
+        }
     }
 
-    /// Queues a request. The completion gets the reply, or nil when the device
-    /// refused it. A request that times out twice marks the mouse disconnected
-    /// and drops the rest of the queue instead of completing.
-    private func request(_ call: HIDPPCall, _ completion: @escaping (HIDPPFrame?) -> Void) {
+    /// Reverse on writes "inverted"; off goes back to the direction the mouse
+    /// had. Either way a thumb wheel another driver left diverted is handed
+    /// back to native scrolling.
+    private func applyThumbwheel() {
+        guard let index = features[.thumbwheel], let current = thumbwheel else { return }
+        let target = settings.reverseThumbwheel || (originalThumbwheelInverted ?? false)
+        guard current.diverted || current.inverted != target else { return }
+        request(HIDPPRequest.thumbwheelNative(index: index, inverted: target)) { [weak self] reply in
+            guard reply.frame != nil else { return }
+            self?.thumbwheel = (false, target)
+        }
+    }
+
+    private func applyDPI(previous: LogitechSessionSettings?) {
+        guard let index = features[.adjustableDPI] else { return }
+        if let dpi = settings.dpi {
+            guard previous == nil || previous?.dpi != dpi else { return }
+            let target = dpiRange?.nearest(to: dpi) ?? dpi
+            request(HIDPPRequest.setDPI(index: index, dpi: target)) { [weak self] reply in
+                if reply.frame != nil { self?.wroteDPI = true }
+            }
+        } else if wroteDPI, let original = originalDPI {
+            request(HIDPPRequest.setDPI(index: index, dpi: original)) { [weak self] reply in
+                if reply.frame != nil { self?.wroteDPI = false }
+            }
+        }
+    }
+
+    private func applySmartShift(previous: LogitechSessionSettings?) {
+        guard let index = features[.smartShiftEnhanced] else { return }
+        if let wanted = settings.smartShift {
+            guard previous == nil || previous?.smartShift != wanted else { return }
+            let value = HIDPPSmartShift(
+                ratchet: wanted.ratchet,
+                autoDisengage: LogitechControlSupport.clamped(wanted.autoDisengage, to: LogitechControlSupport.autoDisengageRange),
+                torque: tunableTorque ? LogitechControlSupport.clamped(wanted.torque, to: LogitechControlSupport.torqueRange) : 0)
+            request(HIDPPRequest.setSmartShift(index: index, value)) { [weak self] reply in
+                if reply.frame != nil { self?.wroteSmartShift = true }
+            }
+        } else if wroteSmartShift, let original = originalSmartShift {
+            request(HIDPPRequest.setSmartShift(index: index, original)) { [weak self] reply in
+                if reply.frame != nil { self?.wroteSmartShift = false }
+            }
+        }
+    }
+
+    /// Writes that put back what this app changed: DPI, SmartShift and the
+    /// thumb wheel direction.
+    private func restoreCalls() -> [HIDPPCall] {
+        var calls: [HIDPPCall] = []
+        if wroteDPI, let index = features[.adjustableDPI], let original = originalDPI {
+            calls.append(HIDPPRequest.setDPI(index: index, dpi: original))
+        }
+        if wroteSmartShift, let index = features[.smartShiftEnhanced], let original = originalSmartShift {
+            calls.append(HIDPPRequest.setSmartShift(index: index, original))
+        }
+        if let index = features[.thumbwheel], let current = thumbwheel, let original = originalThumbwheelInverted,
+           current.inverted != original {
+            calls.append(HIDPPRequest.thumbwheelNative(index: index, inverted: original))
+            thumbwheel = (false, original)
+        }
+        return calls
+    }
+
+    private func finishProbe(as finalState: LogitechSessionState) {
+        // A write that failed outright already marked the mouse disconnected.
+        guard state == .probing else { return }
+        state = finalState
+        onChange?()
+    }
+
+    // MARK: - Requests
+
+    private func takeSoftwareID() -> UInt8 {
+        let id = nextSoftwareID
+        nextSoftwareID = id == Self.softwareIDs.upperBound ? Self.softwareIDs.lowerBound : id + 1
+        return id
+    }
+
+    private func frame(_ call: HIDPPCall, softwareID: UInt8) -> [UInt8] {
+        HIDPPFrame(deviceIndex: deviceIndex, featureIndex: call.featureIndex, function: call.function,
+                   softwareID: softwareID, parameters: call.parameters).encoded(longOnly: transport.longOnly)
+    }
+
+    /// Queues a request. The completion gets the reply or the refusal. A
+    /// request that times out twice, or that a receiver refuses because the
+    /// mouse did not answer, marks the mouse disconnected and drops the rest
+    /// of the queue instead of completing.
+    private func request(_ call: HIDPPCall, _ completion: @escaping (Reply) -> Void) {
         queue.append((call, completion))
         if inFlight == nil { sendNext() }
     }
 
-    private func sendNext(retrying pending: (call: HIDPPCall, completion: (HIDPPFrame?) -> Void)? = nil) {
+    private func sendNext(retrying pending: (call: HIDPPCall, completion: (Reply) -> Void)? = nil) {
         guard let next = pending ?? (queue.isEmpty ? nil : queue.removeFirst()) else { return }
-        nextToken += 1
-        let token = nextToken
-        inFlight = (next.call, next.completion, token, pending != nil)
-        guard transport.send(frame(next.call)) else { return markDisconnected() }
+        let softwareID = takeSoftwareID()
+        inFlight = (next.call, next.completion, softwareID, pending != nil)
+        guard transport.send(frame(next.call, softwareID: softwareID)) else { return markDisconnected() }
         schedule(Self.requestTimeout) { [weak self] in
-            guard let self, let current = self.inFlight, current.token == token else { return }
+            guard let self, let current = self.inFlight, current.softwareID == softwareID else { return }
             if current.retried {
                 self.markDisconnected()
             } else {
@@ -470,17 +608,29 @@ final class LogitechDeviceSession {
         }
     }
 
-    private func complete(with reply: HIDPPFrame?) {
+    private func complete(with reply: Reply) {
         guard let pending = inFlight else { return }
         inFlight = nil
+        if case .refused(let error) = reply, error.isLegacy, !acceptsDirectAliases {
+            // The receiver answered for a paired mouse that did not.
+            return markDisconnected()
+        }
         pending.completion(reply)
         if inFlight == nil { sendNext() }
     }
 
-    private func markDisconnected() {
-        divertedControls = []
+    /// Forgets queued requests, the one in flight and any pending re-arm. A
+    /// late reply to the dropped request carries a software ID nothing waits
+    /// for any more, so it answers nothing.
+    private func dropPendingWork() {
         queue.removeAll()
         inFlight = nil
+        rearmToken += 1
+    }
+
+    private func markDisconnected() {
+        dropPendingWork()
+        divertedControls = []
         releaseHeld()
         guard state != .disconnected else { return }
         state = .disconnected

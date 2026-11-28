@@ -3,13 +3,16 @@
 
 import Foundation
 
-// The pure half of Logitech HID++ 2.0: report framing, feature IDs, request
-// payloads and reply parsers. Nothing here touches IOKit, so every byte layout
-// is pinned by tests built from real MX Master 4 traffic.
+// The pure half of Logitech HID++: report framing, feature IDs, request
+// payloads and reply parsers. Nothing here touches IOKit, so every layout is
+// testable without a mouse.
 //
-// Byte layouts follow the public reverse-engineered descriptions in Solaar
-// (GPL-2.0-or-later), logiops (GPL-3.0) and OpenLogi's `openlogi-hidpp`
-// crate (0BSD), checked against a Bolt capture of an MX Master 4.
+// Layouts follow the public reverse-engineered descriptions in Solaar
+// (GPL-2.0-or-later), logiops (GPL-3.0) and OpenLogi's `openlogi-hidpp` crate
+// (0BSD). The feature table, control list, battery, DPI, SmartShift,
+// thumbwheel and Bolt arrival replies were checked against an MX Master 4 on
+// a Bolt receiver (issues #4451, #2510); the tests say which fixtures are
+// captures and which follow the documented layout.
 
 /// HID++ travels in two vendor report sizes. A Bluetooth LE mouse exposes only
 /// the long one, so short requests are promoted there.
@@ -20,11 +23,10 @@ enum HIDPPReportID: UInt8 {
     var length: Int { self == .short ? 7 : 20 }
 }
 
-/// HID++ 2.0 feature identifiers this app speaks. The device maps each to a
-/// per-firmware index that has to be looked up at runtime through `root`.
-enum HIDPPFeature: UInt16, CaseIterable {
+/// HID++ 2.0 features this app speaks. The device maps each to a per-firmware
+/// index that has to be looked up at runtime through `root`.
+enum HIDPPFeature: UInt16 {
     case root = 0x0000
-    case featureSet = 0x0001
     case deviceName = 0x0005
     case unifiedBattery = 0x1004
     case reprogControlsV4 = 0x1B04
@@ -35,7 +37,7 @@ enum HIDPPFeature: UInt16, CaseIterable {
     case adjustableDPI = 0x2201
 }
 
-/// One HID++ 2.0 message. `function` and `softwareID` share the fourth byte;
+/// One HID++ message. `function` and `softwareID` share the fourth byte;
 /// software ID 0 marks a notification the device sent on its own.
 struct HIDPPFrame: Equatable {
     var deviceIndex: UInt8
@@ -73,22 +75,24 @@ struct HIDPPFrame: Equatable {
     }
 }
 
-/// A HID++ 2.0 error reply names the request it refuses.
+/// An error reply naming the request it refuses.
 struct HIDPPError: Equatable {
     let featureIndex: UInt8
     let function: UInt8
     let softwareID: UInt8
     let code: UInt8
+    /// A HID++ 1.0 error (sub-ID `0x8F`). From a receiver it means the paired
+    /// device did not answer; from a device addressed directly it means the
+    /// device does not speak HID++ 2.0 at all.
+    let isLegacy: Bool
 
-    /// Feature index `0xFF` carries a 2.0 error; sub-ID `0x8F` a 1.0 error
-    /// from a receiver (for example, a request to a sleeping paired device).
     static func parse(_ frame: HIDPPFrame) -> HIDPPError? {
         guard frame.featureIndex == 0xFF || frame.featureIndex == 0x8F,
               frame.parameters.count >= 2 else { return nil }
         let echoed = frame.parameters[0]
         return HIDPPError(featureIndex: frame.function << 4 | frame.softwareID,
                           function: echoed >> 4, softwareID: echoed & 0x0F,
-                          code: frame.parameters[1])
+                          code: frame.parameters[1], isLegacy: frame.featureIndex == 0x8F)
     }
 }
 
@@ -101,34 +105,21 @@ struct HIDPPCall: Equatable {
 }
 
 struct HIDPPBattery: Equatable {
-    enum Level: Equatable { case critical, low, good, full, unknown }
-
     let percent: Int
-    let level: Level
     let charging: Bool
 }
 
 struct HIDPPControlInfo: Equatable {
     let cid: UInt16
-    let task: UInt16
     let flags: UInt8
-    let additionalFlags: UInt8
 
     var isDivertable: Bool { flags & 0x20 != 0 }
-    var hasRawXY: Bool { additionalFlags & 0x01 != 0 }
 }
 
 struct HIDPPSmartShift: Equatable {
-    /// 1 free spin, 2 ratchet.
-    let ratchet: Bool
-    let autoDisengage: UInt8
-    let torque: UInt8
-}
-
-struct HIDPPSmartShiftCapabilities: Equatable {
-    let tunableTorque: Bool
-    let defaultAutoDisengage: UInt8
-    let defaultTorque: UInt8
+    var ratchet: Bool
+    var autoDisengage: UInt8
+    var torque: UInt8
 }
 
 /// Allowed sensor resolutions, expanded from the device's list (which may
@@ -139,6 +130,7 @@ struct HIDPPDPIRange: Equatable {
     var minimum: Int { values.first ?? 0 }
     var maximum: Int { values.last ?? 0 }
 
+    /// The closest supported value; the lower one on a tie.
     func nearest(to dpi: Int) -> Int? {
         values.min { abs($0 - dpi) < abs($1 - dpi) }
     }
@@ -146,38 +138,29 @@ struct HIDPPDPIRange: Equatable {
 
 enum HIDPPParse {
     /// Root `getFeature`: index 0 means the device lacks the feature.
-    static func rootFeature(_ frame: HIDPPFrame) -> (index: UInt8, version: UInt8)? {
-        guard frame.parameters.count >= 3, frame.parameters[0] != 0 else { return nil }
-        return (frame.parameters[0], frame.parameters[2])
+    static func rootFeatureIndex(_ frame: HIDPPFrame) -> UInt8? {
+        guard let index = frame.parameters.first, index != 0 else { return nil }
+        return index
+    }
+
+    /// Replies whose first byte is a count or a length (control count, name length).
+    static func leadingCount(_ frame: HIDPPFrame) -> Int? {
+        frame.parameters.first.map(Int.init)
     }
 
     /// Unified Battery `getStatus` reply and its unsolicited event share one
     /// layout: percent, level bitmask, charging status.
     static func unifiedBattery(_ frame: HIDPPFrame) -> HIDPPBattery? {
         guard frame.parameters.count >= 3, frame.parameters[0] <= 100 else { return nil }
-        let levelBits = frame.parameters[1]
-        let level: HIDPPBattery.Level
-        if levelBits & 0x08 != 0 { level = .full }
-        else if levelBits & 0x04 != 0 { level = .good }
-        else if levelBits & 0x02 != 0 { level = .low }
-        else if levelBits & 0x01 != 0 { level = .critical }
-        else { level = .unknown }
         // 1 charging, 2 almost full, 4 slow charging; 3 is complete.
-        let charging = [1, 2, 4].contains(frame.parameters[2])
-        return HIDPPBattery(percent: Int(frame.parameters[0]), level: level, charging: charging)
-    }
-
-    static func controlCount(_ frame: HIDPPFrame) -> Int? {
-        frame.parameters.first.map(Int.init)
+        return HIDPPBattery(percent: Int(frame.parameters[0]), charging: [1, 2, 4].contains(frame.parameters[2]))
     }
 
     static func controlInfo(_ frame: HIDPPFrame) -> HIDPPControlInfo? {
         let p = frame.parameters
-        guard p.count >= 9 else { return nil }
+        guard p.count >= 5 else { return nil }
         let cid = UInt16(p[0]) << 8 | UInt16(p[1])
-        guard cid != 0 else { return nil }
-        return HIDPPControlInfo(cid: cid, task: UInt16(p[2]) << 8 | UInt16(p[3]),
-                                flags: p[4], additionalFlags: p[8])
+        return cid == 0 ? nil : HIDPPControlInfo(cid: cid, flags: p[4])
     }
 
     /// `getCidReporting` reply: whether some host software diverted the control.
@@ -199,29 +182,24 @@ enum HIDPPParse {
         return held
     }
 
-    /// The control whose reporting a `setCidReporting` reply (from this app or
-    /// any other host software) just changed.
-    static func reportingChange(_ frame: HIDPPFrame) -> UInt16? {
+    /// The control a `setCidReporting` or `getCidReporting` reply is about,
+    /// from this app or any other host software.
+    static func reportingControl(_ frame: HIDPPFrame) -> UInt16? {
         guard frame.parameters.count >= 2 else { return nil }
         let cid = UInt16(frame.parameters[0]) << 8 | UInt16(frame.parameters[1])
         return cid == 0 ? nil : cid
     }
 
-    static func nameLength(_ frame: HIDPPFrame) -> Int? {
-        frame.parameters.first.map(Int.init)
-    }
-
     static func smartShift(_ frame: HIDPPFrame) -> HIDPPSmartShift? {
         let p = frame.parameters
+        // Mode byte: 1 free spin, 2 ratchet.
         guard p.count >= 3, p[0] == 1 || p[0] == 2 else { return nil }
         return HIDPPSmartShift(ratchet: p[0] == 2, autoDisengage: p[1], torque: p[2])
     }
 
-    static func smartShiftCapabilities(_ frame: HIDPPFrame) -> HIDPPSmartShiftCapabilities? {
-        let p = frame.parameters
-        guard p.count >= 3 else { return nil }
-        return HIDPPSmartShiftCapabilities(tunableTorque: p[0] & 0x01 != 0,
-                                           defaultAutoDisengage: p[1], defaultTorque: p[2])
+    /// SmartShift capabilities: whether the ratchet force can be tuned.
+    static func smartShiftTunableTorque(_ frame: HIDPPFrame) -> Bool? {
+        frame.parameters.first.map { $0 & 0x01 != 0 }
     }
 
     static func dpiRange(_ frame: HIDPPFrame) -> HIDPPDPIRange? {
@@ -263,7 +241,7 @@ enum HIDPPParse {
     }
 
     /// Thumbwheel `getStatus`: whether some host software left it diverted,
-    /// and the invert flag to preserve when handing it back.
+    /// and its current direction.
     static func thumbwheelStatus(_ frame: HIDPPFrame) -> (diverted: Bool, inverted: Bool)? {
         let p = frame.parameters
         guard p.count >= 2 else { return nil }
@@ -271,11 +249,13 @@ enum HIDPPParse {
     }
 
     /// Bolt receiver device connection notification (sub-ID `0x41`):
-    /// `10 slot 41 protocol info wpidLo wpidHi`, offline when `info & 0x40`.
-    static func receiverConnection(_ report: [UInt8]) -> (slot: UInt8, online: Bool, wirelessPID: UInt16)? {
+    /// `10 slot 41 protocol info wpidLo wpidHi`. Offline when `info & 0x40`;
+    /// the low nibble of `info` is the device kind (2 mouse, 8 trackball,
+    /// 9 touchpad, 1 keyboard).
+    static func receiverConnection(_ report: [UInt8]) -> (slot: UInt8, online: Bool, kind: UInt8)? {
         guard report.count >= 7, report[0] == HIDPPReportID.short.rawValue, report[2] == 0x41,
               (1...6).contains(report[1]) else { return nil }
-        return (report[1], report[4] & 0x40 == 0, UInt16(report[6]) << 8 | UInt16(report[5]))
+        return (report[1], report[4] & 0x40 == 0, report[4] & 0x0F)
     }
 }
 
@@ -322,9 +302,9 @@ enum HIDPPRequest {
 
     static func smartShiftStatus(index: UInt8) -> HIDPPCall { HIDPPCall(featureIndex: index, function: 1, parameters: []) }
 
-    /// Zero in any field leaves that field unchanged.
-    static func setSmartShift(index: UInt8, ratchet: Bool, autoDisengage: UInt8, torque: UInt8) -> HIDPPCall {
-        HIDPPCall(featureIndex: index, function: 2, parameters: [ratchet ? 2 : 1, autoDisengage, torque])
+    /// Zero in any field leaves that field unchanged on the mouse.
+    static func setSmartShift(index: UInt8, _ value: HIDPPSmartShift) -> HIDPPCall {
+        HIDPPCall(featureIndex: index, function: 2, parameters: [value.ratchet ? 2 : 1, value.autoDisengage, value.torque])
     }
 
     static func dpiList(index: UInt8) -> HIDPPCall { HIDPPCall(featureIndex: index, function: 1, parameters: [0]) }

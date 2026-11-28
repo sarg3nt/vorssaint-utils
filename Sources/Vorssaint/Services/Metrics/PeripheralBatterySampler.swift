@@ -37,12 +37,12 @@ final class PeripheralBatterySampler {
     var onBluetoothRefresh: (() -> Void)?
 
     init(bluetoothQueue: DispatchQueue = DispatchQueue(label: "com.vorssaint.peripheral-battery.bluetooth", qos: .utility),
+         readLogitech: @escaping () -> [PeripheralBatteryDevice] = LogitechBatterySnapshot.devices,
          readFast: @escaping () -> [PeripheralBatteryDevice] = PeripheralBatterySampler.readFastDevices,
          readProfiler: @escaping (BoundedProcessCancellation) -> Data = PeripheralBatterySampler.readBluetoothSystemProfilerData,
          makeBluetoothRead: @escaping (DispatchQueue, BoundedProcessCancellation, @escaping ([BluetoothBatteryReading]) -> Void) -> PeripheralBluetoothReading = {
              BluetoothBatteryRead(queue: $0, cancellation: $1, completion: $2)
          },
-         readLogitech: @escaping () -> [PeripheralBatteryDevice] = LogitechBatterySnapshot.devices,
          currentTime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.bluetoothQueue = bluetoothQueue
         self.readFast = readFast
@@ -262,7 +262,10 @@ final class PeripheralBatterySampler {
 
         var seenNames = Set<String>()
         var result: [PeripheralBatteryDevice] = []
-        for device in preferred where seenNames.insert("\(device.name.lowercased())|\(device.kind.rawValue)").inserted {
+        // Preferred readings are each their own device (two mice of the same
+        // model stay two entries); they only hide system copies by name.
+        for device in preferred {
+            seenNames.insert("\(device.name.lowercased())|\(device.kind.rawValue)")
             byID[device.id] = nil
             result.append(device)
         }

@@ -94,8 +94,9 @@ extension AppFeature {
              .mouseNavigation, .mouseButtonShortcuts, .mouseClickDebounce,
              .dockPreview, .dockClick, .shelf:
             return .mouse
-        // The mouse sends a report only when a diverted control is pressed,
-        // the battery changes or the link comes back; nothing polls between.
+        // The mouse reports only on a diverted press, a battery change or a
+        // reconnect, and battery is read every five minutes. The only tap
+        // exists while a diverted button is held.
         case .logitechMouse:
             return .idle
         case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock:

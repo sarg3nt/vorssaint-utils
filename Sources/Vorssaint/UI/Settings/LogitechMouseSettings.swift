@@ -3,20 +3,24 @@
 
 import SwiftUI
 
-/// The Logitech mice card on the Mouse page: connected mice with their
-/// battery, which hidden controls become extra buttons, and the optional DPI
-/// and scroll wheel settings written to the mouse.
+/// The Logitech mice card on the Mouse page (issues #4451, #2510): connected
+/// mice with their battery, which hidden controls become extra buttons, and
+/// the optional DPI, scroll wheel and thumb wheel settings written to the
+/// mouse. Everything below the status is locked while another driver owns
+/// the mouse or macOS refuses access, since none of it could reach the mouse.
 struct LogitechMouseSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = LogitechMouseService.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.logitechMouseEnabled) private var enabled = false
     @AppStorage(DefaultsKey.logitechMouseDPIEnabled) private var dpiEnabled = false
-    @AppStorage(DefaultsKey.logitechMouseDPI) private var dpi = 1_000
+    @AppStorage(DefaultsKey.logitechMouseDPI) private var dpi = Defaults.defaultLogitechMouseDPI
     @AppStorage(DefaultsKey.logitechMouseWheelEnabled) private var wheelEnabled = false
     @AppStorage(DefaultsKey.logitechMouseRatchet) private var ratchet = true
-    @AppStorage(DefaultsKey.logitechMouseFreeSpinThreshold) private var freeSpinThreshold = 10
-    @AppStorage(DefaultsKey.logitechMouseRatchetForce) private var ratchetForce = 75
+    @AppStorage(DefaultsKey.logitechMouseFreeSpinThreshold) private var freeSpinThreshold =
+        Defaults.defaultLogitechMouseFreeSpinThreshold
+    @AppStorage(DefaultsKey.logitechMouseRatchetForce) private var ratchetForce =
+        Defaults.defaultLogitechMouseRatchetForce
     @AppStorage(DefaultsKey.logitechMouseThumbwheelInverted) private var thumbwheelInverted = false
     @State private var controls = LogitechControl.decode(
         UserDefaults.standard.stringArray(forKey: DefaultsKey.logitechMouseControls) ?? LogitechControl.defaultStorage)
@@ -31,7 +35,7 @@ struct LogitechMouseSection: View {
                     .labelsHidden()
                     .onChange(of: enabled) { _, on in
                         apply()
-                        if on { permissions.requestAccessibility() }
+                        if on && !permissions.accessibility { permissions.requestAccessibility() }
                     }
             }
             if enabled {
@@ -48,8 +52,6 @@ struct LogitechMouseSection: View {
                         Toggle(text.thumbwheelInvert, isOn: $thumbwheelInverted)
                             .onChange(of: thumbwheelInverted) { _, _ in apply() }
                     }
-                    // Nothing below reaches the mouse while another driver owns
-                    // it or macOS refuses access, so none of it can be changed.
                     .disabled(isBlocked)
                     .opacity(isBlocked ? 0.45 : 1)
                 }
@@ -67,7 +69,7 @@ struct LogitechMouseSection: View {
         LogitechMouseService.shared.syncWithPreferences()
     }
 
-    // MARK: Status
+    // MARK: - Status
 
     @ViewBuilder private var status: some View {
         if let app = service.conflictingApp {
@@ -111,7 +113,7 @@ struct LogitechMouseSection: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    // MARK: Buttons
+    // MARK: - Buttons
 
     /// Controls offered by the connected mice, or every known control while
     /// none is connected so the choice can be made ahead of time.
@@ -127,19 +129,21 @@ struct LogitechMouseSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle(text.name(of: control), isOn: binding(for: control))
                     if control == .gesture {
-                        Text(text.gestureHint)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        caption(text.gestureHint)
                     }
                     if controls.contains(control) {
-                        Text(String(format: text.bindFootnoteFormat, buttonName(control)))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        caption(String(format: text.bindFootnoteFormat, buttonName(control)))
                     }
                 }
             }
         }
+    }
+
+    private func caption(_ string: String) -> some View {
+        Text(string)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func buttonName(_ control: LogitechControl) -> String {
@@ -158,22 +162,28 @@ struct LogitechMouseSection: View {
             })
     }
 
-    // MARK: DPI
+    // MARK: - DPI
 
-    private var dpiRange: HIDPPDPIRange? {
-        service.devices.compactMap(\.dpiRange).first
+    /// The connected mouse's own range, or the MX Master 4's before one connects.
+    private var dpiBounds: ClosedRange<Int> {
+        guard let range = service.devices.compactMap(\.dpiRange).first, range.maximum > range.minimum else {
+            return LogitechControlSupport.fallbackDPIRange
+        }
+        return range.minimum...range.maximum
     }
 
     @ViewBuilder private var dpiSettings: some View {
         Toggle(text.dpiToggle, isOn: $dpiEnabled)
             .onChange(of: dpiEnabled) { _, _ in apply() }
         if dpiEnabled {
-            let range = dpiRange
-            let low = Double(range?.minimum ?? 200)
-            let high = Double(range?.maximum ?? 8_000)
+            let bounds = dpiBounds
+            let range = service.devices.compactMap(\.dpiRange).first
             HStack {
+                // Only a released slider writes: every write is a round trip
+                // to the mouse.
                 Slider(value: Binding(get: { draftDPI ?? Double(dpi) }, set: { draftDPI = $0 }),
-                       in: low...max(high, low + 1), step: 50) { editing in
+                       in: Double(bounds.lowerBound)...Double(bounds.upperBound),
+                       step: Double(LogitechControlSupport.dpiSliderStep)) { editing in
                     guard !editing, let draft = draftDPI else { return }
                     dpi = range?.nearest(to: Int(draft)) ?? Int(draft)
                     draftDPI = nil
@@ -187,7 +197,7 @@ struct LogitechMouseSection: View {
         }
     }
 
-    // MARK: Wheel
+    // MARK: - Wheel
 
     private var tunableTorque: Bool {
         service.devices.isEmpty || service.devices.contains(where: \.tunableTorque)
@@ -203,7 +213,7 @@ struct LogitechMouseSection: View {
                 labeledSlider(text.disengageLabel, value: $freeSpinThreshold,
                               range: LogitechControlSupport.autoDisengageRange)
                 if tunableTorque {
-                    labeledSlider(text.torqueLabel, value: $ratchetForce, range: 1...100)
+                    labeledSlider(text.torqueLabel, value: $ratchetForce, range: LogitechControlSupport.torqueRange)
                 }
             }
         }

@@ -120,6 +120,9 @@ final class CleaningModeManager: ObservableObject {
         // posted below this lock's keyboard tap) nor open the wheel over
         // the cleaning overlay.
         MouseButtonShortcutService.shared.suspend()
+        // Diverted Logitech buttons post presses of their own; the mouse gets
+        // them back for the duration.
+        LogitechMouseService.shared.suspend()
         RadialMenuService.shared.suspend()
         unlock.reset()
         unlockProgress = 0
@@ -202,6 +205,7 @@ final class CleaningModeManager: ObservableObject {
         MiddleClickService.shared.syncWithPreferences()
         MouseNavigationService.shared.syncWithPreferences()
         MouseButtonShortcutService.shared.syncWithPreferences()
+        LogitechMouseService.shared.syncWithPreferences()
         RadialMenuService.shared.syncWithPreferences()
     }
 

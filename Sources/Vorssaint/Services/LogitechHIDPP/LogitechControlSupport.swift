@@ -6,7 +6,7 @@ import Foundation
 /// Logitech controls that never reach macOS as mouse buttons on their own.
 /// Diverted over HID++, each one is re-emitted as a fixed extra button number,
 /// so Mouse button shortcuts, Side buttons and the button-drag gestures treat
-/// it like any other extra button.
+/// it like any other extra button (issue #4451).
 enum LogitechControl: UInt16, CaseIterable, Identifiable {
     /// The thumb button under the thumb rest ("gesture button").
     case gesture = 0x00C3
@@ -19,6 +19,8 @@ enum LogitechControl: UInt16, CaseIterable, Identifiable {
 
     /// CoreGraphics numbering: 0–2 are left, right, middle and 3–4 are the
     /// native Back and Forward buttons, so the diverted controls start at 5.
+    /// The gesture button keeps 5 because recent MX mice report it natively
+    /// as that same button, so a mapping made either way stays valid.
     var buttonNumber: Int64 {
         switch self {
         case .gesture: return 5
@@ -59,12 +61,24 @@ struct LogitechButtonTransition: Equatable {
 /// Why the app cannot talk to a Logitech device it can see.
 enum LogitechAccessState: Equatable {
     case ok
-    /// macOS refused the open; on some transports that needs Input Monitoring.
+    /// macOS refused the open. Not seen on a Bolt receiver or a Bluetooth
+    /// MX Master 4; OpenLogi reports it where Input Monitoring is missing.
     case notPermitted
     /// Another process opened the device exclusively (for example a key
     /// remapper that seizes devices).
     case seizedByOtherApp
     case failed
+}
+
+/// What a Bolt receiver's connection notice asks of the slot it names.
+enum LogitechReceiverAction: Equatable {
+    case ignore
+    /// A mouse not seen before: probe it.
+    case create
+    /// A known mouse came back: it forgot its diversions.
+    case rearm
+    /// A known mouse went away.
+    case remove
 }
 
 enum LogitechControlSupport {
@@ -76,7 +90,7 @@ enum LogitechControlSupport {
 
     /// Controls a previous owner (Logi Options+, BetterMouse, a crashed run)
     /// may have left diverted and that this app should hand back if it does
-    /// not want them. Left/right clicks are never divertable.
+    /// not want them. Left and right clicks are never divertable.
     static let reclaimableControls: [UInt16] = [0x0052, 0x0053, 0x0056, 0x00C3, 0x00C4, 0x01A0]
 
     /// Button transitions between two reports of held controls. Releases come
@@ -96,12 +110,25 @@ enum LogitechControlSupport {
         transitions(from: held, to: [])
     }
 
-    /// Backoff for re-probing a direct mouse that stopped answering: quick
-    /// at first (a fresh Bluetooth pairing settles within seconds), then
-    /// once every 30 seconds while the device stays attached.
+    /// Kinds a Bolt receiver reports for pointing devices: mouse, trackball,
+    /// touchpad. Keyboards and presenters on the same receiver are left alone.
+    static let pointingDeviceKinds: Set<UInt8> = [2, 8, 9]
+
+    static func receiverAction(online: Bool, kind: UInt8, hasSession: Bool) -> LogitechReceiverAction {
+        switch (online, hasSession) {
+        case (false, true): return .remove
+        case (false, false): return .ignore
+        case (true, true): return .rearm
+        case (true, false): return pointingDeviceKinds.contains(kind) ? .create : .ignore
+        }
+    }
+
+    /// Backoff for re-probing a Bluetooth mouse that opened but does not
+    /// answer yet: quick at first (a fresh pairing settles within seconds),
+    /// then once every 30 seconds while the device stays attached.
     static func probeRetryDelay(attempt: Int) -> TimeInterval {
         let delays: [TimeInterval] = [1, 2, 5, 10]
-        return attempt < delays.count ? delays[max(attempt, 0)] : 30
+        return delays.indices.contains(attempt) ? delays[attempt] : (attempt < 0 ? delays[0] : 30)
     }
 
     static func accessState(forOpenResult result: Int32) -> LogitechAccessState {
@@ -111,6 +138,16 @@ enum LogitechControlSupport {
         case 0xE00002C5: return .seizedByOtherApp  // kIOReturnExclusiveAccess
         default: return .failed
         }
+    }
+
+    /// What the settings card reports: fine while any device opened; otherwise
+    /// the most actionable refusal among the devices that could not be opened.
+    static func cardAccessState(openDevices: Int, failures: [LogitechAccessState]) -> LogitechAccessState {
+        guard openDevices == 0 else { return .ok }
+        for state in [LogitechAccessState.notPermitted, .seizedByOtherApp, .failed] where failures.contains(state) {
+            return state
+        }
+        return .ok
     }
 
     /// Bundle identifiers of apps that drive the same HID++ state. While one is
@@ -126,21 +163,37 @@ enum LogitechControlSupport {
         runningBundleIDs.lazy.compactMap { conflictingBundleIDs[$0] }.first
     }
 
-    /// Bolt connection notifications carry the device kind in the low nibble
-    /// of their second parameter: 2 mouse, 8 trackball, 9 touchpad. Keyboards
-    /// and presenters on the same receiver are left alone.
-    static func isPointingDevice(receiverReport report: [UInt8]) -> Bool {
-        guard report.count >= 5 else { return false }
-        return [2, 8, 9].contains(report[4] & 0x0F)
-    }
-
-    static func clampedTorque(_ value: Int) -> UInt8 { UInt8(min(max(value, 1), 100)) }
-
-    /// 1…50 matches Solaar's SmartShift range; 0 would mean "unchanged" on the wire.
+    static let torqueRange: ClosedRange<Int> = 1...100
+    /// The MX Master 4's sensor range, shown before a mouse reports its own.
+    static let fallbackDPIRange: ClosedRange<Int> = 200...8_000
+    static let dpiSliderStep = 50
+    /// 1…50 matches Solaar's SmartShift range.
     static let autoDisengageRange: ClosedRange<Int> = 1...50
 
-    static func clampedAutoDisengage(_ value: Int) -> UInt8 {
-        UInt8(min(max(value, autoDisengageRange.lowerBound), autoDisengageRange.upperBound))
+    /// Zero means "leave unchanged" on the wire, so every written value is
+    /// clamped into its range.
+    static func clamped(_ value: Int, to range: ClosedRange<Int>) -> UInt8 {
+        UInt8(min(max(value, range.lowerBound), range.upperBound))
+    }
+
+    /// The session settings the stored preferences describe. Without
+    /// Accessibility the re-posted buttons would go nowhere, so nothing is
+    /// diverted and every control keeps its native behavior.
+    static func settings(accessibilityTrusted: Bool,
+                         stringsFor: (String) -> [String]?,
+                         boolFor: (String) -> Bool,
+                         intFor: (String) -> Int) -> LogitechSessionSettings {
+        let controls = accessibilityTrusted
+            ? LogitechControl.decode(stringsFor(DefaultsKey.logitechMouseControls) ?? [])
+            : []
+        let dpi = boolFor(DefaultsKey.logitechMouseDPIEnabled) ? intFor(DefaultsKey.logitechMouseDPI) : nil
+        let smartShift = boolFor(DefaultsKey.logitechMouseWheelEnabled)
+            ? LogitechSessionSettings.SmartShift(ratchet: boolFor(DefaultsKey.logitechMouseRatchet),
+                                                 autoDisengage: intFor(DefaultsKey.logitechMouseFreeSpinThreshold),
+                                                 torque: intFor(DefaultsKey.logitechMouseRatchetForce))
+            : nil
+        return LogitechSessionSettings(divertedControls: controls, dpi: dpi, smartShift: smartShift,
+                                       reverseThumbwheel: boolFor(DefaultsKey.logitechMouseThumbwheelInverted))
     }
 }
 
@@ -160,25 +213,24 @@ struct RedivertLimiter {
     }
 }
 
-/// The latest HID++ battery readings, written by the Logitech service on the
-/// main thread and read by the peripheral battery sampler on its own queue.
-enum LogitechBatterySnapshot {
-    private static let lock = NSLock()
-    private static var current: [PeripheralBatteryDevice] = []
+/// Synthetic buttons currently down across every mouse, counted so two mice
+/// holding the same button number release it only when both let go.
+struct LogitechHeldButtons {
+    private var counts: [Int64: Int] = [:]
 
-    static func devices() -> [PeripheralBatteryDevice] {
-        lock.withLock { current }
+    var isEmpty: Bool { counts.isEmpty }
+
+    /// The button a pointer move belongs to while held: the lowest number, so
+    /// the choice stays stable for a whole drag.
+    var dragButton: Int64? { counts.keys.min() }
+
+    mutating func apply(_ transition: LogitechButtonTransition) {
+        if transition.isDown {
+            counts[transition.button, default: 0] += 1
+        } else if let count = counts[transition.button] {
+            counts[transition.button] = count > 1 ? count - 1 : nil
+        }
     }
 
-    static func publish(_ devices: [PeripheralBatteryDevice]) {
-        lock.withLock { current = devices }
-    }
-
-    /// One reading per connected mouse, keyed so a receiver slot and a
-    /// Bluetooth link of the same model stay distinct.
-    static func device(name: String?, battery: HIDPPBattery?, key: String) -> PeripheralBatteryDevice? {
-        guard let battery else { return nil }
-        return PeripheralBatteryDevice(id: "logitech-hidpp:\(key)", name: name ?? "Logitech mouse",
-                                       percent: battery.percent, kind: .mouse)
-    }
+    mutating func removeAll() { counts.removeAll() }
 }

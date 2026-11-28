@@ -36,7 +36,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 - **Paste as plain text**, which presses ⌘V for you after stripping the formatting.
 - **Finder cut and paste**, which steps in on ⌘X and ⌘V while Finder is in front.
 - **Quit on close**, which spots when an app's last window goes away.
-- **Logitech mice**, which presses the extra button a Logitech mouse's gesture, wheel mode or haptic button stands for. Battery, DPI and wheel settings work without it; without it no button is taken over.
+- **Logitech mice**, which presses the extra button a Logitech mouse's gesture, wheel mode or haptic button stands for. Battery, DPI and wheel settings work without it; without it no button is taken over. Talking to the mouse itself needed no further permission on a Bolt receiver or over Bluetooth; if macOS ever refuses it, the Logitech mice card says so and points to Input Monitoring.
 - **Radial menu**, for wheel actions that press a key combo or a media key
   for you and for the optional side button trigger; opening apps, files and
   links with the keyboard shortcut alone needs nothing.

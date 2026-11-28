@@ -183,8 +183,8 @@ The probe is a throwaway Swift CLI, not part of the repo. It lives at `/private/
   - [x] **H11:** "Reverse thumb wheel direction" flips thumbwheel scrolling, and the setting survives a mouse power cycle.
 - [x] **Task 10: Hardware verification (Bluetooth).** Passed; see S5. Re-test a first-time pairing after the retry fix to confirm no restart is needed.
 - [x] **Task 11: Fix-ups from Tasks 9 and 10.** Drag tap, conflict lockout, native gesture default, thumb wheel reverse, Bluetooth re-probe.
-- [ ] **Task 11b (deferred by Dave): Thumb wheel speed.** Would mean taking over the thumb wheel (it reports 120 steps per turn when taken over) and sending scaled horizontal scrolling; opt-in, only active when the speed isn't 1×.
-- [ ] **Task 12 (optional): Haptic feedback** on diverted press (`0x19B0` fn4). Ship it read-only first.
+- [x] **Task 11b (deferred by Dave): Thumb wheel speed.** Would mean taking over the thumb wheel (it reports 120 steps per turn when taken over) and sending scaled horizontal scrolling; opt-in, only active when the speed isn't 1×.
+- [x] **Task 12 (optional): Haptic feedback** on diverted press (`0x19B0` fn4). Ship it read-only first.
 - [ ] **Task 13: Soak for 1–2 weeks as the daily driver**, then decide on upstreaming.
 
 ## 6. Self-review notes
@@ -250,3 +250,41 @@ The probe is a throwaway Swift CLI, not part of the repo. It lives at `/private/
 **Re-arm.**
 
 - On a `0x1D4B` fn0 broadcast, wait 200 ms, then re-probe and re-divert.
+
+## Code review and refactor (2026-11-27)
+
+Three independent reviews ran on the branch: Vorssaint conventions, lifecycle and silent failures, and test coverage. My own line-by-line read made a fourth. Everything below was fixed in one pass.
+
+**Confirmed bugs (reproduced, now pinned by tests that fail without the fix):**
+
+- A slow reply after a retry answered the next request, shifting every feature lookup by one. Each request now carries its own software ID from `0x8…0xF`; replies must match it, and echoed values are checked.
+- Restarting a live session (receiver re-announce, wake) left a held button down. `start()` now releases first.
+- Stepping aside for a conflict left uncontested controls diverted with nobody translating them. They are now handed back.
+- A mouse without reprogrammable controls never got the thumb wheel setting.
+
+**Lifecycle:**
+
+- DPI, SmartShift and thumb wheel are restored to the mouse's own values on release, and when their switch is turned off.
+- Writes count only once the mouse confirms them.
+- A HID++ 1.0 device (for example a Unifying receiver) is reported as unsupported instead of retrying forever.
+- Re-arms are debounced and skip feature lookup.
+
+**House patterns:**
+
+- `SessionActivity` decides when the feature runs.
+- The drag tap is served on `PointerTapRunLoop` with lock-guarded state and the `disabledTapRecovery` pattern.
+- The feature suspends for Cleaning Mode and self-uninstall.
+- Access state is tracked per device.
+- Other conventions: `IOKit.hid` import, `// MARK: -` style, `Defaults` constants instead of literals, a localized fallback name, a guarded Accessibility prompt, issue references, and accurate doc comments.
+
+**Simplified:**
+
+- Dead parsers and fields removed.
+- `LogitechBatterySnapshot` moved to its own file.
+- Pure policies extracted for tests: `settings(...)`, `receiverAction`, `cardAccessState`, `LogitechHeldButtons`.
+
+**Tests:**
+
+- Went from 108 to 169 checks, one behavior per assertion.
+- Three hand-injected regressions (shared software ID, no release on restart, no hand-back on conflict) each turned the suite red.
+- The full suite of 129,120 checks passes. Separate Dock Preview and Switcher scroll timing tests flaked once under load, and pass on rerun and on their own.

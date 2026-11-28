@@ -3,19 +3,25 @@
 
 import AppKit
 import Foundation
-import HIDEventSystem
+import IOKit.hid
 import os
 
-/// Drives Logitech HID++ mice so their extra controls (gesture button, wheel
-/// mode button, MX Master 4 haptic panel) arrive as ordinary extra mouse
-/// buttons, applies DPI and SmartShift preferences, and publishes battery
-/// readings for the peripheral battery list.
+/// Drives Logitech HID++ mice so their hidden controls (the MX Master 4 haptic
+/// panel, and on request the gesture and wheel mode buttons) arrive as
+/// ordinary extra mouse buttons, applies DPI, SmartShift and thumb wheel
+/// preferences, and publishes battery readings for the peripheral battery
+/// list (issues #4451, #2510).
 ///
-/// It owns one IOHIDManager matching Logitech's HID++ collections, opens each
-/// receiver or Bluetooth mouse without seizing it, and keeps one
-/// `LogitechDeviceSession` per mouse. Diversions are temporary and re-armed
-/// after the mouse sleeps or reconnects; turning the feature off, quitting or
-/// switching to another login session hands every control back.
+/// One IOHIDManager matches Logitech's HID++ collections; each Bolt receiver
+/// or Bluetooth mouse is opened without seizing it, and every mouse gets a
+/// `LogitechDeviceSession`. Nothing runs while the feature is off, while this
+/// login session is switched away, or while another driver (Logi Options+,
+/// BetterMouse) is running; in each of those cases every control is handed
+/// back and every value this app wrote is restored.
+///
+/// Re-posted buttons carry no source marker on purpose: Side buttons, Mouse
+/// button shortcuts and the drag gestures must treat them exactly like a mouse
+/// that reports those buttons itself.
 final class LogitechMouseService: ObservableObject {
     static let shared = LogitechMouseService()
 
@@ -25,14 +31,10 @@ final class LogitechMouseService: ObservableObject {
         let battery: HIDPPBattery?
         let state: LogitechSessionState
         let availableControls: [LogitechControl]
-        let divertedControls: [LogitechControl]
-        let dpi: Int?
         let dpiRange: HIDPPDPIRange?
-        let hasSmartShift: Bool
         let tunableTorque: Bool
     }
 
-    @Published private(set) var isRunning = false
     @Published private(set) var devices: [DeviceSummary] = []
     @Published private(set) var accessState: LogitechAccessState = .ok
     /// The name of a running app that drives the same HID++ state.
@@ -46,25 +48,33 @@ final class LogitechMouseService: ObservableObject {
     private var manager: IOHIDManager?
     private var transports: [UInt64: LogitechHIDTransport] = [:]
     private var sessions: [UInt64: [UInt8: LogitechDeviceSession]] = [:]
+    private var openFailures: [UInt64: LogitechAccessState] = [:]
+    /// Probe retries per Bluetooth mouse that opened but does not answer yet.
+    private var retryAttempts: [UInt64: Int] = [:]
+    private var lastLoggedStates: [String: LogitechSessionState] = [:]
     private var observers: [NSObjectProtocol] = []
     private var runningAppsObservation: NSKeyValueObservation?
-    /// Synthetic buttons currently down, so moves can become their drags.
-    private var heldButtons: Set<Int64> = []
-    /// Probe retries per direct (Bluetooth) device that stopped answering.
-    private var retryAttempts: [UInt64: Int] = [:]
-    private var lastStates: [String: LogitechSessionState] = [:]
-    private var dragTap: CFMachPort?
-    private var dragTapSource: CFRunLoopSource?
     private var batteryTimer: Timer?
-    private var sessionIsActive = true
+    private var loggedDroppedPost = false
     private let eventSource = CGEventSource(stateID: .hidSystemState)
 
-    private init() {}
+    /// Read by the drag tap on the pointer thread, so guarded by `tapLock`.
+    private let tapLock = NSLock()
+    private var heldButtons = LogitechHeldButtons()
+    private var dragTap: CFMachPort?
+    private var dragTapSource: CFRunLoopSource?
 
-    // MARK: Lifecycle
+    private init() {
+        SessionActivity.shared.onChange { [weak self] _ in
+            self?.syncWithPreferences()
+        }
+    }
 
+    // MARK: - Lifecycle
+
+    /// Read from the drag tap's thread as well; both reads are thread-safe.
     private var featureWanted: Bool {
-        AppFeature.logitechMouse.isAvailable && defaults.bool(forKey: DefaultsKey.logitechMouseEnabled)
+        AppFeature.logitechMouse.isAvailable && UserDefaults.standard.bool(forKey: DefaultsKey.logitechMouseEnabled)
     }
 
     func syncWithPreferences() {
@@ -74,9 +84,10 @@ final class LogitechMouseService: ObservableObject {
             return
         }
         installObservers()
-        conflictingApp = LogitechControlSupport.conflictingAppName(
+        let conflict = LogitechControlSupport.conflictingAppName(
             runningBundleIDs: NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        guard sessionIsActive, conflictingApp == nil else {
+        if conflictingApp != conflict { conflictingApp = conflict }
+        guard SessionActivity.shared.isActive, conflict == nil else {
             stop()
             return
         }
@@ -88,7 +99,8 @@ final class LogitechMouseService: ObservableObject {
         }
     }
 
-    /// Hands every control back before the app quits.
+    /// Hands every control back and restores the mouse before the app quits,
+    /// Cleaning Mode starts or the app uninstalls itself.
     func suspend() {
         stop()
         removeObservers()
@@ -109,11 +121,10 @@ final class LogitechMouseService: ObservableObject {
             return
         }
         self.manager = manager
-        accessState = .ok
-        isRunning = true
         batteryTimer = Timer.scheduledTimer(withTimeInterval: Self.batteryRefreshInterval, repeats: true) { [weak self] _ in
             self?.allSessions.forEach { $0.refreshBattery() }
         }
+        publishAccessState()
     }
 
     private func stop() {
@@ -122,8 +133,9 @@ final class LogitechMouseService: ObservableObject {
         allSessions.forEach { $0.release() }
         sessions.removeAll()
         retryAttempts.removeAll()
-        lastStates.removeAll()
-        heldButtons.removeAll()
+        lastLoggedStates.removeAll()
+        openFailures.removeAll()
+        tapLock.withLock { heldButtons.removeAll() }
         removeDragTap()
         transports.values.forEach { $0.close() }
         transports.removeAll()
@@ -132,7 +144,7 @@ final class LogitechMouseService: ObservableObject {
             IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         }
         manager = nil
-        isRunning = false
+        publishAccessState()
         publish()
     }
 
@@ -140,7 +152,14 @@ final class LogitechMouseService: ObservableObject {
         sessions.values.flatMap(\.values)
     }
 
-    // MARK: Devices
+    private func currentSettings() -> LogitechSessionSettings {
+        LogitechControlSupport.settings(accessibilityTrusted: AXIsProcessTrusted(),
+                                        stringsFor: defaults.stringArray(forKey:),
+                                        boolFor: defaults.bool(forKey:),
+                                        intFor: defaults.integer(forKey:))
+    }
+
+    // MARK: - Devices
 
     private static let deviceMatched: IOHIDDeviceCallback = { context, _, _, device in
         guard let context else { return }
@@ -153,21 +172,24 @@ final class LogitechMouseService: ObservableObject {
     }
 
     private func attach(_ device: IOHIDDevice) {
-        let transport = LogitechHIDTransport(device: device)
-        guard transports[transport.registryID] == nil, transport.isPointingDeviceOrReceiver else { return }
+        guard let id = LogitechHIDTransport.registryID(of: device), transports[id] == nil else { return }
+        let transport = LogitechHIDTransport(device: device, registryID: id)
+        guard transport.isPointingDeviceOrReceiver else { return }
         let result = transport.open()
         guard result == kIOReturnSuccess else {
-            accessState = LogitechControlSupport.accessState(forOpenResult: result)
+            openFailures[id] = LogitechControlSupport.accessState(forOpenResult: result)
             Self.log.error("IOHIDDeviceOpen \(transport.productID, privacy: .public) failed: \(result, privacy: .public)")
+            publishAccessState()
             return
         }
-        accessState = .ok
-        transports[transport.registryID] = transport
-        sessions[transport.registryID] = [:]
+        openFailures[id] = nil
+        transports[id] = transport
+        sessions[id] = [:]
         transport.onReport = { [weak self, weak transport] report in
             guard let self, let transport else { return }
             self.route(report, from: transport)
         }
+        publishAccessState()
         if transport.isReceiver {
             announceReceiverDevices(transport)
         } else {
@@ -175,35 +197,41 @@ final class LogitechMouseService: ObservableObject {
         }
     }
 
+    /// Found by identity rather than registry ID: the entry may already be
+    /// gone from the registry when its removal is reported.
     private func detach(_ device: IOHIDDevice) {
-        let id = LogitechHIDTransport(device: device).registryID
+        guard let (id, transport) = transports.first(where: { CFEqual($0.value.device, device) }) else { return }
         sessions[id]?.values.forEach { $0.deviceRemoved() }
         sessions[id] = nil
         retryAttempts[id] = nil
-        transports[id]?.close()
+        transport.close()
         transports[id] = nil
+        publishAccessState()
         publish()
     }
 
     private func announceReceiverDevices(_ transport: LogitechHIDTransport) {
-        _ = transport.send(HIDPPRequest.receiverEnableNotifications())
-        _ = transport.send(HIDPPRequest.receiverAnnounceDevices())
+        guard transport.send(HIDPPRequest.receiverEnableNotifications()),
+              transport.send(HIDPPRequest.receiverAnnounceDevices()) else {
+            Self.log.error("Bolt receiver did not take its setup writes")
+            return
+        }
     }
 
     private func route(_ report: [UInt8], from transport: LogitechHIDTransport) {
-        if transport.isReceiver, let connection = HIDPPParse.receiverConnection(report) {
-            let existing = sessions[transport.registryID]?[connection.slot]
-            if !connection.online {
-                existing?.deviceRemoved()
-            } else if let existing {
-                existing.start()
-            } else if LogitechControlSupport.isPointingDevice(receiverReport: report) {
-                startSession(on: transport, deviceIndex: connection.slot)
-            }
-            publish()
+        guard transport.isReceiver, let connection = HIDPPParse.receiverConnection(report) else {
+            sessions[transport.registryID]?.values.forEach { $0.handle(report: report) }
             return
         }
-        sessions[transport.registryID]?.values.forEach { $0.handle(report: report) }
+        let existing = sessions[transport.registryID]?[connection.slot]
+        switch LogitechControlSupport.receiverAction(online: connection.online, kind: connection.kind,
+                                                     hasSession: existing != nil) {
+        case .create: startSession(on: transport, deviceIndex: connection.slot)
+        case .rearm: existing?.rearm()
+        case .remove: existing?.deviceRemoved()
+        case .ignore: break
+        }
+        publish()
     }
 
     private func startSession(on transport: LogitechHIDTransport, deviceIndex: UInt8) {
@@ -214,95 +242,136 @@ final class LogitechMouseService: ObservableObject {
             schedule: { delay, block in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: block) })
         session.onTransitions = { [weak self] in self?.post($0) }
         session.onChange = { [weak self, weak session, weak transport] in
-            self?.publish()
-            if let self, let session, let transport { self.sessionChanged(session, on: transport) }
+            guard let self, let session, let transport else { return }
+            self.sessionChanged(session, on: transport)
+            self.publish()
         }
         sessions[transport.registryID, default: [:]][deviceIndex] = session
         session.start()
     }
 
-    private func currentSettings() -> LogitechSessionSettings {
-        // Without Accessibility the re-posted buttons would go nowhere, so
-        // nothing is diverted and every control keeps its native behavior.
-        let controls = AXIsProcessTrusted()
-            ? LogitechControl.decode(defaults.stringArray(forKey: DefaultsKey.logitechMouseControls) ?? [])
-            : []
-        let dpi = defaults.bool(forKey: DefaultsKey.logitechMouseDPIEnabled)
-            ? defaults.integer(forKey: DefaultsKey.logitechMouseDPI) : nil
-        let smartShift = defaults.bool(forKey: DefaultsKey.logitechMouseWheelEnabled)
-            ? LogitechSessionSettings.SmartShift(
-                ratchet: defaults.bool(forKey: DefaultsKey.logitechMouseRatchet),
-                autoDisengage: defaults.integer(forKey: DefaultsKey.logitechMouseFreeSpinThreshold),
-                torque: defaults.integer(forKey: DefaultsKey.logitechMouseRatchetForce))
-            : nil
-        return LogitechSessionSettings(divertedControls: controls, dpi: dpi, smartShift: smartShift,
-                                       thumbwheelInverted: defaults.bool(forKey: DefaultsKey.logitechMouseThumbwheelInverted))
+    /// Logs each state change, and retries a Bluetooth mouse that opened but
+    /// did not answer. A fresh pairing can take a few seconds to carry HID++,
+    /// and unlike a Bolt receiver, Bluetooth sends no notice when it is ready.
+    private func sessionChanged(_ session: LogitechDeviceSession, on transport: LogitechHIDTransport) {
+        let id = transport.registryID
+        let key = "\(id):\(session.deviceIndex)"
+        if lastLoggedStates[key] != session.state {
+            lastLoggedStates[key] = session.state
+            Self.log.info("\(transport.isReceiver ? "bolt" : "direct", privacy: .public) \(session.deviceIndex, privacy: .public): \(String(describing: session.state), privacy: .public)")
+        }
+        guard !transport.isReceiver else { return }
+        switch session.state {
+        case .ready, .unsupported:
+            retryAttempts[id] = nil
+        case .disconnected:
+            let attempt = retryAttempts[id, default: 0]
+            retryAttempts[id] = attempt + 1
+            let delay = LogitechControlSupport.probeRetryDelay(attempt: attempt)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak session] in
+                guard let self, let session, self.sessions[id]?[session.deviceIndex] === session,
+                      session.state == .disconnected else { return }
+                session.start()
+            }
+        case .probing, .conflict:
+            break
+        }
     }
 
-    // MARK: Output
+    // MARK: - Output
 
     /// Re-emits diverted controls as extra mouse buttons at the HID level, so
-    /// every tap (Side buttons, Mouse button shortcuts, drag gestures) sees
-    /// them exactly like a mouse that reports those buttons itself.
+    /// every tap sees them as hardware buttons. The held set is updated even
+    /// when nothing can be posted, so no drag outlives its button.
     private func post(_ transitions: [LogitechButtonTransition]) {
-        guard AXIsProcessTrusted() else { return }
+        tapLock.withLock { transitions.forEach { heldButtons.apply($0) } }
+        defer { updateDragTap() }
+        guard AXIsProcessTrusted() else {
+            if !loggedDroppedPost {
+                loggedDroppedPost = true
+                Self.log.error("Logitech button dropped: Accessibility is not granted")
+            }
+            return
+        }
+        let location = CGEvent(source: nil)?.location ?? .zero
         for transition in transitions {
-            let location = CGEvent(source: nil)?.location ?? .zero
             guard let event = CGEvent(mouseEventSource: eventSource,
                                       mouseType: transition.isDown ? .otherMouseDown : .otherMouseUp,
                                       mouseCursorPosition: location, mouseButton: .center) else { continue }
             event.setIntegerValueField(.mouseEventButtonNumber, value: transition.button)
+            // Diverted presses come one at a time; a click count above one
+            // is the system's job for real buttons and has no source here.
             event.setIntegerValueField(.mouseEventClickState, value: 1)
             event.post(tap: .cghidEventTap)
-            if transition.isDown { heldButtons.insert(transition.button) } else { heldButtons.remove(transition.button) }
         }
-        updateDragTap()
     }
 
-    // MARK: Held-button drags
+    // MARK: - Held-button drags (pointer thread)
 
     /// macOS turns real pointer movement into drags only for buttons it saw
     /// go down at the hardware level, and a posted press is not one of them.
     /// While a diverted control is held, a tap at the head of the HID stream
     /// relabels each move as a drag of that button, so the Spaces gesture and
     /// any app see exactly what a mouse with that button would send. The tap
-    /// exists only while a button is held.
+    /// exists only while a button is held and is served on the pointer
+    /// thread, like every tap standing in the path of ordinary pointer events.
     private func updateDragTap() {
-        if heldButtons.isEmpty {
-            removeDragTap()
-            return
-        }
-        guard dragTap == nil else { return }
+        let wanted = tapLock.withLock { !heldButtons.isEmpty }
+        guard wanted else { return removeDragTap() }
+        guard tapLock.withLock({ dragTap }) == nil else { return }
         let mask = CGEventMask(1 << CGEventType.mouseMoved.rawValue)
         guard let tap = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
                                           eventsOfInterest: mask, callback: Self.dragTapCallback,
-                                          userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return }
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+                                          userInfo: Unmanaged.passUnretained(self).toOpaque()),
+              let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            Self.log.error("Could not create the Logitech drag tap")
+            return
+        }
+        tapLock.withLock {
+            dragTap = tap
+            dragTapSource = source
+        }
+        PointerTapRunLoop.add(source)
         CGEvent.tapEnable(tap: tap, enable: true)
-        dragTap = tap
-        dragTapSource = source
     }
 
+    /// Lets go of the port before switching it off, so the disable notice
+    /// that follows reads as deliberate and is not recovered.
     private func removeDragTap() {
-        guard let tap = dragTap else { return }
-        CGEvent.tapEnable(tap: tap, enable: false)
-        if let source = dragTapSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        let (tap, source) = tapLock.withLock { () -> (CFMachPort?, CFRunLoopSource?) in
+            defer { dragTap = nil; dragTapSource = nil }
+            return (dragTap, dragTapSource)
         }
-        CFMachPortInvalidate(tap)
-        dragTap = nil
-        dragTapSource = nil
+        guard let tap else { return }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        if let source { PointerTapRunLoop.remove(source, invalidating: tap) }
     }
 
     private static let dragTapCallback: CGEventTapCallBack = { _, type, event, info in
         guard let info else { return Unmanaged.passUnretained(event) }
-        let service = Unmanaged<LogitechMouseService>.fromOpaque(info).takeUnretainedValue()
+        return Unmanaged<LogitechMouseService>.fromOpaque(info).takeUnretainedValue().handleDragTap(type: type, event: event)
+    }
+
+    private func handleDragTap(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap = service.dragTap { CGEvent.tapEnable(tap: tap, enable: true) }
+            let (port, held) = tapLock.withLock { (dragTap, !heldButtons.isEmpty) }
+            let shouldRun = held && SessionActivitySupport.tapShouldRun(featureWanted: featureWanted,
+                                                                       accessibilityGranted: AXIsProcessTrusted(),
+                                                                       sessionIsActive: SessionActivity.shared.isActive)
+            switch SessionActivitySupport.disabledTapRecovery(tapHeld: port != nil, tapShouldRun: shouldRun) {
+            case .rearm:
+                if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            case .tearDown:
+                DispatchQueue.main.async { [weak self] in
+                    self?.removeDragTap()
+                    self?.syncWithPreferences()
+                }
+            case .leaveStopped:
+                break
+            }
             return Unmanaged.passUnretained(event)
         }
-        guard type == .mouseMoved, let button = service.heldButtons.min() else {
+        guard type == .mouseMoved, let button = tapLock.withLock({ heldButtons.dragButton }) else {
             return Unmanaged.passUnretained(event)
         }
         event.type = .otherMouseDragged
@@ -310,52 +379,34 @@ final class LogitechMouseService: ObservableObject {
         return Unmanaged.passUnretained(event)
     }
 
-    /// A Bluetooth mouse that was just paired, or is still settling its
-    /// link, can open fine yet not answer HID++ for a few seconds. A Bolt
-    /// receiver announces the mouse when it comes back; Bluetooth sends no
-    /// such signal, so a stalled direct session retries with backoff for as
-    /// long as its device stays attached.
-    private func sessionChanged(_ session: LogitechDeviceSession, on transport: LogitechHIDTransport) {
-        let key = "\(transport.registryID):\(session.deviceIndex)"
-        if lastStates[key] != session.state {
-            lastStates[key] = session.state
-            Self.log.info("\(transport.isReceiver ? "bolt" : "direct", privacy: .public) slot \(session.deviceIndex, privacy: .public): \(String(describing: session.state), privacy: .public)")
-        }
-        guard !transport.isReceiver else { return }
-        let id = transport.registryID
-        guard session.state == .disconnected else {
-            if session.state == .ready || session.state == .unsupported { retryAttempts[id] = nil }
-            return
-        }
-        let attempt = retryAttempts[id, default: 0]
-        retryAttempts[id] = attempt + 1
-        DispatchQueue.main.asyncAfter(deadline: .now() + LogitechControlSupport.probeRetryDelay(attempt: attempt)) {
-            [weak self, weak session] in
-            guard let self, let session, self.transports[id] != nil,
-                  self.sessions[id]?[session.deviceIndex] === session, session.state == .disconnected else { return }
-            session.start()
-        }
+    // MARK: - Published state
+
+    private func publishAccessState() {
+        let state = LogitechControlSupport.cardAccessState(openDevices: transports.count,
+                                                           failures: Array(openFailures.values))
+        if accessState != state { accessState = state }
     }
 
     private func publish() {
+        let fallbackName = FeatureStrings.logitechMouse(L10n.shared.language).fallbackName
         var summaries: [DeviceSummary] = []
         var batteries: [PeripheralBatteryDevice] = []
         for (registryID, slots) in sessions {
-            for (slot, session) in slots.sorted(by: { $0.key < $1.key }) {
+            for (slot, session) in slots {
+                // A receiver or device without HID++ 2.0 (a Unifying receiver,
+                // an older mouse) never identifies itself; it is not shown.
+                if session.state == .unsupported, session.name == nil { continue }
                 let key = "\(String(registryID, radix: 16)):\(slot)"
+                let name = session.name ?? fallbackName
+                let connected = session.state != .disconnected
                 summaries.append(DeviceSummary(
-                    id: key, name: session.name ?? "Logitech",
-                    battery: session.state == .disconnected ? nil : session.battery,
-                    state: session.state,
+                    id: key, name: name, battery: connected ? session.battery : nil, state: session.state,
                     availableControls: LogitechControl.allCases.filter { control in
                         session.availableControls.contains { $0.cid == control.rawValue && $0.isDivertable }
                     },
-                    divertedControls: session.divertedControls,
-                    dpi: session.currentDPI, dpiRange: session.dpiRange,
-                    hasSmartShift: session.featureIndices[.smartShiftEnhanced] != nil,
-                    tunableTorque: session.smartShiftCapabilities?.tunableTorque ?? false))
-                if session.state != .disconnected,
-                   let battery = LogitechBatterySnapshot.device(name: session.name, battery: session.battery, key: key) {
+                    dpiRange: session.dpiRange,
+                    tunableTorque: session.hasSmartShift && session.tunableTorque))
+                if connected, let battery = LogitechBatterySnapshot.device(name: name, battery: session.battery, key: key) {
                     batteries.append(battery)
                 }
             }
@@ -365,36 +416,27 @@ final class LogitechMouseService: ObservableObject {
         LogitechBatterySnapshot.publish(batteries)
     }
 
-    // MARK: Observers
+    // MARK: - Observers
 
     private func installObservers() {
         guard observers.isEmpty else { return }
-        let center = NSWorkspace.shared.notificationCenter
         // Launch notifications skip menu bar apps such as BetterMouse, so the
         // running-application list itself is watched.
         runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
             DispatchQueue.main.async { self?.syncWithPreferences() }
         }
         observers = [
-            center.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                self?.sessionIsActive = false
-                self?.syncWithPreferences()
-            },
-            center.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                self?.sessionIsActive = true
-                self?.syncWithPreferences()
-            },
             // The mouse normally announces its own wake, but a Mac that slept
             // through the mouse's reconnect never heard it.
-            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
+                                                              object: nil, queue: .main) { [weak self] _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.wakeSettleDelay) { self?.rearmAll() }
             },
         ]
     }
 
     private func removeObservers() {
-        let center = NSWorkspace.shared.notificationCenter
-        observers.forEach(center.removeObserver)
+        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         observers.removeAll()
         runningAppsObservation?.invalidate()
         runningAppsObservation = nil
@@ -406,7 +448,7 @@ final class LogitechMouseService: ObservableObject {
             if transport.isReceiver {
                 announceReceiverDevices(transport)
             } else {
-                sessions[transport.registryID]?.values.forEach { $0.start() }
+                sessions[transport.registryID]?.values.forEach { $0.rearm() }
             }
         }
     }

@@ -503,6 +503,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/LogitechHIDPP/HIDPPSupport.swift
         Sources/Vorssaint/Services/LogitechHIDPP/LogitechControlSupport.swift
         Sources/Vorssaint/Services/LogitechHIDPP/LogitechDeviceSession.swift
+        Sources/Vorssaint/Services/LogitechHIDPP/LogitechBatterySnapshot.swift
         Sources/Vorssaint/Core/MouseClickDebounceStrings.swift
         Sources/Vorssaint/Core/LogitechMouseStrings.swift
         Sources/Vorssaint/Core/MouseExceptionStrings.swift
