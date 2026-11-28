@@ -217,7 +217,9 @@ enum KeyLayerEngineTests {
         _ = e.handle(.triggerUp(layerID: nav, timestamp: 900 * ms))
         suite.expect(down(&e, j, repeat: true) == .rewrite(keyCode: left, flags: []),
                      "autorepeat keeps the press-time output after the layer is released")
-        suite.expect(e.handle(.keyUp(keyCode: j)) == [.rewrite(keyCode: left, flags: [])],
+        suite.expect(down(&e, j, [.shift], repeat: true) == .rewrite(keyCode: left, flags: [.shift]),
+                     "a modifier pressed during autorepeat joins the repeats")
+        suite.expect(e.handle(.keyUp(keyCode: j)) == [.rewrite(keyCode: left, flags: [.shift])],
                      "release order: trigger up before mapped key up still ends the output")
 
         var early = engine([navLayer()])
@@ -425,6 +427,9 @@ enum KeymapImportTests {
         suite.expect(KeymapImport.usesNewNumbering([0x5221, 4]), "new numbering detected")
         suite.expect(!KeymapImport.usesNewNumbering([0x5101, 4]), "old numbering detected")
         suite.expect(KeymapImport.usesNewNumbering([4, 5]), "no layer keys defaults to new numbering")
+        suite.expect(!KeymapImport.usesNewNumbering([0x5200, 0x5101]),
+                     "old DF(0) next to old MO(1) still reads as old numbering")
+        suite.expect(!KeyLayerKeys.canBeOutput(key(kVK_Control)), "a modifier is never an output")
         suite.expect(KeymapImport.decode(name: "MT(MOD_LCTL | MOD_LSFT,KC_A)", newNumbering: true) == .unsupported,
                      "mod-tap is not imported")
         suite.expect(KeymapImport.decode(name: "_______", newNumbering: true) == .transparent, "_______")
@@ -452,43 +457,55 @@ enum KeyLayerSupportTests {
     }
 
     private static func mapping(_ suite: TestSuite) {
-        let caps = KeyLayerConfiguration.makeDefault()
-        var two = caps
+        var two = KeyLayerConfiguration.makeDefault()
         two.layers.append(KeyLayer(name: "Num", trigger: LayerTrigger(keyCode: key(kVK_RightOption), scope: .all)))
-        let entries = KeyLayerHIDMappingSupport.entries(for: two, widenScopes: false)
-        suite.expect(entries == [
-            KeyLayerHIDEntry(source: 0x700000039, destination: 0x70000006E, scope: .builtIn),
-            KeyLayerHIDEntry(source: 0x7000000E6, destination: 0x70000006F, scope: .all),
-        ], "layer keys take F19 then F20 in layer order: \(entries)")
-        suite.expect(KeyLayerHIDMappingSupport.entries(for: two, widenScopes: true).allSatisfy { $0.scope == .all },
+        let requests = KeyLayerHIDMappingSupport.requests(for: two, widenScopes: false)
+        suite.expect(requests.map(\.source) == [0x700000039, 0x7000000E6] && requests.map(\.scope) == [.builtIn, .all],
+                     "requests follow layer order with each layer key's scope")
+        suite.expect(KeyLayerHIDMappingSupport.requests(for: two, widenScopes: true).allSatisfy { $0.scope == .all },
                      "while the super key is on every scope widens to all keyboards")
-        suite.expect(KeyLayerHIDMappingSupport.layerIDs(for: two)
-                         == [key(kVK_F19): two.layers[0].id, key(kVK_F20): two.layers[1].id],
-                     "events arriving as F19 and F20 belong to the first and second layer")
+
+        let superKey = SuperKeyMapping(source: 0x7000000E7, destination: SuperKeySupport.triggerUsage)
+        let pushToTalk = SuperKeyMapping(source: 0x7000000E2, destination: 0x70000006F) // something else's F20
+        let assigned = KeyLayerHIDMappingSupport.assign(requests, foreign: [superKey, pushToTalk])
+        suite.expect(assigned.map(\.entry.destination) == [0x70000006E, 0x70000006C],
+                     "destinations skip F18 and any destination another mapping already uses")
+        suite.expect(KeyLayerHIDMappingSupport.assign(requests, foreign: []).first?.entry.destination == 0x70000006F,
+                     "F20 is taken first: no Apple keyboard has it")
         suite.expect(!KeyLayerHIDMappingSupport.destinations.contains { $0.usage == SuperKeySupport.triggerUsage },
                      "the super key's F18 is never a layer destination")
 
-        let superKey = SuperKeyMapping(source: 0x7000000E7, destination: SuperKeySupport.triggerUsage)
-        let ours = SuperKeyMapping(source: 0x700000039, destination: 0x70000006E)
-        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: report([[superKey, ours], [superKey]]))
+        let ours = SuperKeyMapping(source: 0x700000039, destination: 0x70000006F)
+        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: report([[superKey, ours], [superKey]]), owned: [ours])
                          == .consistent([superKey]),
                      "keyboards that differ only by our scoped entries read as consistent")
-        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: report([[superKey], []])) == .inconsistent,
+        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: report([[pushToTalk]]), owned: [ours])
+                         == .consistent([pushToTalk]),
+                     "an entry to a layer destination we never wrote is someone else's")
+        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: report([[superKey], []]), owned: []) == .inconsistent,
                      "keyboards with different foreign entries are refused")
-        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: "") == .noKeyboard, "no keyboard yet")
+        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: "", owned: []) == .noKeyboard, "no keyboard yet")
 
         let capsSuperKey = SuperKeyMapping(source: 0x700000039, destination: SuperKeySupport.triggerUsage)
-        suite.expect(KeyLayerHIDMappingSupport.conflictingSources(entries, foreign: [capsSuperKey]) == [0x700000039],
+        suite.expect(KeyLayerHIDMappingSupport.conflictingSources(requests, foreign: [capsSuperKey]) == [0x700000039],
                      "a layer key the super key already maps is a conflict")
 
+        let entries = assigned.map(\.entry)
         let tables = KeyLayerHIDMappingSupport.tables(foreign: [superKey], entries: entries)
         suite.expect(tables.all == [superKey, entries[1].mapping]
                          && tables.builtIn == [superKey, entries[1].mapping, entries[0].mapping],
                      "built-in entries only reach the built-in table; foreign entries stay everywhere")
         suite.expect(KeyLayerHIDMappingSupport.reportConfirms(report([tables.builtIn, tables.all]), tables: tables),
                      "a built-in and an external keyboard with their tables confirm")
+        suite.expect(!KeyLayerHIDMappingSupport.reportConfirms(report([tables.all]), tables: tables),
+                     "with no keyboard holding the built-in table it does not confirm")
         suite.expect(!KeyLayerHIDMappingSupport.reportConfirms(report([[superKey]]), tables: tables),
                      "a keyboard missing our entries does not confirm")
+        suite.expect(KeyLayerHIDMappingSupport.widenedBuiltIn(entries).allSatisfy { $0.scope == .all },
+                     "a Mac without a built-in keyboard widens built-in layer keys to all")
+        let owned = [ours, superKey]
+        suite.expect(KeyLayerHIDMappingSupport.decodeOwned(KeyLayerHIDMappingSupport.encodeOwned(owned)) == owned,
+                     "owned entries round trip through defaults")
     }
 
     private static func presets(_ suite: TestSuite) {

@@ -145,6 +145,12 @@ final class SuperKeyService: ObservableObject {
     }
 
     func syncWithPreferences() {
+        // Keyboard Layers reads this switch and key: a layer key can't be the
+        // Super Key's own key, and layer keys widen to every keyboard while it
+        // runs. Every path that changes either comes through here.
+        defer {
+            if AppFeature.keyboardLayers.isAvailable { KeyLayersService.shared.syncWithPreferences() }
+        }
         let defaults = UserDefaults.standard
         let action = SuperKeySoloAction.sanitized(
             defaults.string(forKey: DefaultsKey.superKeySoloAction)
@@ -485,8 +491,12 @@ final class SuperKeyService: ObservableObject {
             if checkingKeyboardPresence, Self.hasKeyboardService() == false {
                 result = .noKeyboard
             } else {
-                result = self.performMapping(enabled, source: source, ownedSource: ownedSource,
-                                             generation: generation)
+                // Keyboard Layers edits the same table; one lock keeps either
+                // feature from writing back an entry the other just removed.
+                result = HIDMappingTableLock.withLock {
+                    self.performMapping(enabled, source: source, ownedSource: ownedSource,
+                                        generation: generation)
+                }
             }
             if enabled, result == .noKeyboard {
                 self.stateLock.withLock { self.capturesMappedKeys = false }

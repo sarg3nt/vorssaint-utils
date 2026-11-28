@@ -44,9 +44,17 @@ struct KeyLayerEngine {
     private var held: [UUID: Hold] = [:]
     private var locked: Set<UUID> = []
     private var lastTapEnd: [UUID: UInt64] = [:]
-    /// What each physical key down was resolved to, so its repeats and its
-    /// release follow it even after the layer or the modifiers change.
-    private var pressed: [UInt16: Decision] = [:]
+    /// What a key down was resolved to. The output key is fixed at the press;
+    /// the modifiers that merge into it follow the keys held at each repeat.
+    private struct Pressed {
+        let decision: Decision
+        /// Added to whatever is held; nil when the press ignores held modifiers.
+        let addedModifiers: GlobalShortcutModifiers?
+    }
+
+    /// Each physical key down, so its repeats and its release follow it even
+    /// after the layer changes.
+    private var pressed: [UInt16: Pressed] = [:]
 
     init(configuration: KeyLayerConfiguration) {
         layers = configuration.layers
@@ -82,7 +90,7 @@ struct KeyLayerEngine {
     /// release may have been lost: sleep, a disabled tap, a stopped feature.
     mutating func reset() -> [Decision] {
         var decisions: [Decision] = pressed.keys.sorted().compactMap { keyCode in
-            guard case .rewrite(let output, let flags)? = pressed[keyCode] else { return nil }
+            guard case .rewrite(let output, let flags)? = pressed[keyCode]?.decision else { return nil }
             return .postKey(keyCode: output, flags: flags, down: false)
         }
         let hadLayers = !activeLayerIDs.isEmpty
@@ -147,35 +155,43 @@ struct KeyLayerEngine {
 
     private mutating func keyDown(_ keyCode: UInt16, flags: GlobalShortcutModifiers,
                                   isRepeat: Bool) -> Decision {
-        if isRepeat, let decision = pressed[keyCode] { return decision }
+        if isRepeat, let press = pressed[keyCode] {
+            guard case .rewrite(let output, _) = press.decision, let added = press.addedModifiers else {
+                return press.decision
+            }
+            let decision = Decision.rewrite(keyCode: output, flags: flags.union(added))
+            pressed[keyCode] = Pressed(decision: decision, addedModifiers: added)
+            return decision
+        }
         interruptHolds()
-        let decision = resolve(keyCode, flags: flags)
-        pressed[keyCode] = decision
-        return decision
+        let press = resolve(keyCode, flags: flags)
+        pressed[keyCode] = press
+        return press.decision
     }
 
     private mutating func keyUp(_ keyCode: UInt16) -> Decision {
-        pressed.removeValue(forKey: keyCode) ?? .pass
+        pressed.removeValue(forKey: keyCode)?.decision ?? .pass
     }
 
     /// The topmost active layer with a mapping for the key decides; a normal
     /// key falls through to the next one down, and finally types itself.
-    private func resolve(_ keyCode: UInt16, flags: GlobalShortcutModifiers) -> Decision {
+    private func resolve(_ keyCode: UInt16, flags: GlobalShortcutModifiers) -> Pressed {
         let active = activeLayerIDs
         let stack = layers.reversed().filter { active.contains($0.id) }
         for layer in stack {
             guard let mapping = layer.mapping(for: keyCode, modifiers: flags) else { continue }
             switch mapping.output {
             case .blocked:
-                return .swallow
+                return Pressed(decision: .swallow, addedModifiers: nil)
             case .key(let output, let modifiers, let exact):
-                return .rewrite(keyCode: output, flags: exact ? modifiers : flags.union(modifiers))
+                return Pressed(decision: .rewrite(keyCode: output, flags: exact ? modifiers : flags.union(modifiers)),
+                               addedModifiers: exact ? nil : modifiers)
             }
         }
         if let extra = stack.first(where: { !$0.unsetKeyModifiers.isEmpty })?.unsetKeyModifiers,
            !KeyLayerKeys.isModifier(keyCode) {
-            return .rewrite(keyCode: keyCode, flags: flags.union(extra))
+            return Pressed(decision: .rewrite(keyCode: keyCode, flags: flags.union(extra)), addedModifiers: extra)
         }
-        return .pass
+        return Pressed(decision: .pass, addedModifiers: nil)
     }
 }

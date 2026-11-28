@@ -46,7 +46,7 @@ struct KeyLayersSettings: View {
             }
             Section {
                 layerTabs
-                if let index = selectedIndex { layerControls(index) }
+                if let index = selectedIndex { layerControls(configuration.layers[index].id) }
             }
             if let index = selectedIndex {
                 Section {
@@ -57,7 +57,10 @@ struct KeyLayersSettings: View {
                         pressedKeyCode: service.lastPressedKeyCode,
                         editingKey: $editingKey,
                         text: text,
-                        onChange: { configuration.layers[index] = $0 }
+                        onChange: { layer in
+                            guard let i = configuration.layers.firstIndex(where: { $0.id == layer.id }) else { return }
+                            configuration.layers[i] = layer
+                        }
                     )
                     legend(index)
                     actionRow(index)
@@ -196,13 +199,25 @@ struct KeyLayersSettings: View {
         }
     }
 
+    /// Bindings look the layer up by id on every access: a binding that held
+    /// an index would read past the end once its layer is deleted.
+    private func layerBinding(_ id: UUID) -> Binding<KeyLayer> {
+        Binding(
+            get: { configuration.layers.first { $0.id == id } ?? KeyLayer(id: id, name: "", trigger: nil) },
+            set: { layer in
+                guard let index = configuration.layers.firstIndex(where: { $0.id == id }) else { return }
+                configuration.layers[index] = layer
+            }
+        )
+    }
+
     @ViewBuilder
-    private func layerControls(_ index: Int) -> some View {
-        let layer = $configuration.layers[index]
+    private func layerControls(_ id: UUID) -> some View {
+        let layer = layerBinding(id)
         TextField(text.layerName, text: layer.name)
-        Picker(text.layerKey, selection: triggerKeyBinding(index)) {
+        Picker(text.layerKey, selection: triggerKeyBinding(layer)) {
             Text(text.noLayerKey).tag(UInt16?.none)
-            ForEach(triggerChoices(excluding: index), id: \.self) { keyCode in
+            ForEach(triggerChoices(excluding: id), id: \.self) { keyCode in
                 Text(KeyLayerKeys.names[keyCode]?.name ?? "?").tag(UInt16?.some(keyCode))
             }
         }
@@ -214,14 +229,14 @@ struct KeyLayersSettings: View {
             Text(text.modeHoldLock).tag(LayerMode.holdDoubleTapToLock)
             Text(text.modeToggle).tag(LayerMode.toggle)
         }
-        Picker(text.scope, selection: scopeBinding(index)) {
+        Picker(text.scope, selection: scopeBinding(layer)) {
             Text(text.scopeBuiltIn).tag(LayerDeviceScope.builtIn)
             Text(text.scopeAll).tag(LayerDeviceScope.all)
             Text(text.scopeExternal).tag(LayerDeviceScope.external)
         }
         .disabled(layer.wrappedValue.trigger == nil)
         if layer.wrappedValue.mode != .toggle {
-            Picker(text.tapAction, selection: tapActionBinding(index)) {
+            Picker(text.tapAction, selection: tapActionBinding(layer)) {
                 Text(text.tapNothing).tag(UInt16?.none)
                 ForEach(Self.tapActionKeys, id: \.self) { keyCode in
                     Text(KeyLayerKeys.names[keyCode]?.name ?? "?").tag(UInt16?.some(keyCode))
@@ -231,7 +246,8 @@ struct KeyLayersSettings: View {
         HStack {
             Spacer()
             Button(text.deleteLayer, role: .destructive) {
-                configuration.layers.remove(at: index)
+                editingKey = nil
+                configuration.layers.removeAll { $0.id == id }
                 selectedLayerID = configuration.layers.first?.id
             }
         }
@@ -250,43 +266,45 @@ struct KeyLayersSettings: View {
     ].filter(KeyLayerKeys.canBeLayerKey)
 
     /// Keys another layer already holds on overlapping keyboards are left out.
-    private func triggerChoices(excluding index: Int) -> [UInt16] {
-        let scope = configuration.layers[index].trigger?.scope ?? .builtIn
-        let taken = configuration.layers.enumerated().compactMap { offset, layer -> UInt16? in
-            guard offset != index, let trigger = layer.trigger,
+    private func triggerChoices(excluding id: UUID) -> [UInt16] {
+        let scope = configuration.layers.first { $0.id == id }?.trigger?.scope ?? .builtIn
+        let taken = configuration.layers.compactMap { layer -> UInt16? in
+            guard layer.id != id, let trigger = layer.trigger,
                   KeyLayerKeys.scopesOverlap(trigger.scope, scope) else { return nil }
             return trigger.keyCode
         }
         return Self.triggerKeys.filter { !taken.contains($0) }
     }
 
-    private func triggerKeyBinding(_ index: Int) -> Binding<UInt16?> {
+    private func triggerKeyBinding(_ layer: Binding<KeyLayer>) -> Binding<UInt16?> {
         Binding(
-            get: { configuration.layers[index].trigger?.keyCode },
+            get: { layer.wrappedValue.trigger?.keyCode },
             set: { keyCode in
-                let scope = configuration.layers[index].trigger?.scope ?? .builtIn
-                configuration.layers[index].trigger = keyCode.map { LayerTrigger(keyCode: $0, scope: scope) }
+                var next = layer.wrappedValue
+                let scope = next.trigger?.scope ?? .builtIn
+                next.trigger = keyCode.map { LayerTrigger(keyCode: $0, scope: scope) }
                 // A layer key means nothing on its own layer.
-                if let keyCode { configuration.layers[index].setOutput(nil, for: keyCode) }
+                if let keyCode { next.setOutput(nil, for: keyCode) }
+                layer.wrappedValue = next
             }
         )
     }
 
-    private func scopeBinding(_ index: Int) -> Binding<LayerDeviceScope> {
+    private func scopeBinding(_ layer: Binding<KeyLayer>) -> Binding<LayerDeviceScope> {
         Binding(
-            get: { configuration.layers[index].trigger?.scope ?? .builtIn },
-            set: { scope in configuration.layers[index].trigger?.scope = scope }
+            get: { layer.wrappedValue.trigger?.scope ?? .builtIn },
+            set: { scope in layer.wrappedValue.trigger?.scope = scope }
         )
     }
 
-    private func tapActionBinding(_ index: Int) -> Binding<UInt16?> {
+    private func tapActionBinding(_ layer: Binding<KeyLayer>) -> Binding<UInt16?> {
         Binding(
             get: {
-                guard case .key(let keyCode, _, _)? = configuration.layers[index].tapAction else { return nil }
+                guard case .key(let keyCode, _, _)? = layer.wrappedValue.tapAction else { return nil }
                 return keyCode
             },
             set: { keyCode in
-                configuration.layers[index].tapAction = keyCode.map { .key(keyCode: $0, modifiers: [], exact: false) }
+                layer.wrappedValue.tapAction = keyCode.map { .key(keyCode: $0, modifiers: [], exact: false) }
             }
         )
     }

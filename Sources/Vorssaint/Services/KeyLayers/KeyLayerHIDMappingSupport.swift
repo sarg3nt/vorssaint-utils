@@ -16,17 +16,27 @@ struct KeyLayerHIDEntry: Equatable {
     var mapping: SuperKeyMapping { SuperKeyMapping(source: source, destination: destination) }
 }
 
+/// A layer key as the configuration asks for it, before a destination is
+/// chosen against what the table already holds.
+struct KeyLayerHIDRequest: Equatable {
+    let layerID: UUID
+    let source: UInt64
+    let scope: LayerDeviceScope
+}
+
 /// The pure half of how Keyboard Layers shares `UserKeyMapping` with the
 /// Super Key and with mappings made elsewhere.
 ///
-/// Ownership is by destination: F13–F17, F19 and F20 belong to this feature
-/// (F18 is the Super Key's). Every write keeps every other entry exactly as
-/// it was; every clear removes only entries pointing at our destinations.
+/// Ownership is by exact pair: only the source → destination entries this
+/// feature wrote (persisted, so a crash guard knows them too) are ever taken
+/// out. Every write keeps every other entry exactly as it was.
 enum KeyLayerHIDMappingSupport {
-    /// Destination usages in the order layers claim them, with the key code
-    /// they arrive as in key events.
+    /// Spare destinations in the order layers claim them, with the key code
+    /// they arrive as. F20 first: Apple's keyboards with a numeric keypad have
+    /// physical F13–F19, and those would otherwise read as a layer key. F18 is
+    /// the Super Key's and is never used.
     static let destinations: [(usage: UInt64, keyCode: UInt16)] = [
-        (0x70000006E, UInt16(kVK_F19)), (0x70000006F, UInt16(kVK_F20)),
+        (0x70000006F, UInt16(kVK_F20)), (0x70000006E, UInt16(kVK_F19)),
         (0x70000006C, UInt16(kVK_F17)), (0x70000006B, UInt16(kVK_F16)),
         (0x70000006A, UInt16(kVK_F15)), (0x700000069, UInt16(kVK_F14)),
         (0x700000068, UInt16(kVK_F13)),
@@ -34,42 +44,36 @@ enum KeyLayerHIDMappingSupport {
 
     static var maximumLayerKeys: Int { destinations.count }
 
-    static func isOwnedDestination(_ usage: UInt64) -> Bool {
-        destinations.contains { $0.usage == usage }
-    }
-
     static func usage(forKeyCode keyCode: UInt16) -> UInt64? {
         KeyLayerKeys.keyCodeForHIDUsage.first { $0.value == keyCode }
             .map { 0x700000000 | UInt64($0.key) }
     }
 
-    /// The entries a configuration needs, one per layer key, in layer order.
-    /// While the Super Key is on, every scope widens to all keyboards: it
-    /// refuses to run over keyboards whose tables differ.
-    static func entries(for configuration: KeyLayerConfiguration,
-                        widenScopes: Bool) -> [KeyLayerHIDEntry] {
-        var result: [KeyLayerHIDEntry] = []
-        for layer in configuration.layers {
-            guard let trigger = layer.trigger, result.count < destinations.count,
-                  let source = usage(forKeyCode: trigger.keyCode) else { continue }
-            result.append(KeyLayerHIDEntry(source: source,
-                                           destination: destinations[result.count].usage,
-                                           scope: widenScopes ? .all : trigger.scope))
-        }
-        return result
+    static func keyCode(forDestination usage: UInt64) -> UInt16? {
+        destinations.first { $0.usage == usage }?.keyCode
     }
 
-    /// Which layer a key event belongs to, by the destination its key arrives as.
-    static func layerIDs(for configuration: KeyLayerConfiguration) -> [UInt16: UUID] {
-        var result: [UInt16: UUID] = [:]
-        var index = 0
-        for layer in configuration.layers {
-            guard let trigger = layer.trigger, index < destinations.count,
-                  usage(forKeyCode: trigger.keyCode) != nil else { continue }
-            result[destinations[index].keyCode] = layer.id
-            index += 1
+    /// The layer keys a configuration asks for, in layer order. While the
+    /// Super Key is on every scope widens to all keyboards: it refuses to run
+    /// over keyboards whose tables differ.
+    static func requests(for configuration: KeyLayerConfiguration, widenScopes: Bool) -> [KeyLayerHIDRequest] {
+        configuration.layers.compactMap { layer in
+            guard let trigger = layer.trigger, let source = usage(forKeyCode: trigger.keyCode) else { return nil }
+            return KeyLayerHIDRequest(layerID: layer.id, source: source, scope: widenScopes ? .all : trigger.scope)
         }
-        return result
+        .prefix(destinations.count)
+        .map { $0 }
+    }
+
+    /// Gives each request a destination nothing else in the table points at.
+    /// Requests beyond the free destinations get none.
+    static func assign(_ requests: [KeyLayerHIDRequest],
+                       foreign: [SuperKeyMapping]) -> [(request: KeyLayerHIDRequest, entry: KeyLayerHIDEntry)] {
+        let taken = Set(foreign.map(\.destination)).union([SuperKeySupport.triggerUsage])
+        let free = destinations.filter { !taken.contains($0.usage) }
+        return zip(requests, free).map { request, destination in
+            (request, KeyLayerHIDEntry(source: request.source, destination: destination.usage, scope: request.scope))
+        }
     }
 
     enum ForeignRead: Equatable {
@@ -82,9 +86,9 @@ enum KeyLayerHIDMappingSupport {
 
     /// Reads a `hidutil --get UserKeyMapping` report into the entries that are
     /// not ours. Keyboards may differ only by our own scoped entries.
-    static func foreignMappings(in report: String) -> ForeignRead {
+    static func foreignMappings(in report: String, owned: [SuperKeyMapping]) -> ForeignRead {
         let tables = SuperKeySupport.mappingTables(report, property: SuperKeySupport.userMappingProperty)
-            .map { $0.filter { !isOwnedDestination($0.destination) } }
+            .map { $0.filter { !owned.contains($0) } }
         guard let first = tables.first else {
             return SuperKeySupport.reportsNoKeyboard(report) ? .noKeyboard : .unreadable
         }
@@ -95,9 +99,9 @@ enum KeyLayerHIDMappingSupport {
     }
 
     /// A layer key whose physical key something else already maps.
-    static func conflictingSources(_ entries: [KeyLayerHIDEntry],
+    static func conflictingSources(_ requests: [KeyLayerHIDRequest],
                                    foreign: [SuperKeyMapping]) -> Set<UInt64> {
-        Set(entries.map(\.source)).intersection(foreign.map(\.source))
+        Set(requests.map(\.source)).intersection(foreign.map(\.source))
     }
 
     /// The table for every keyboard, then the one for the built-in keyboard,
@@ -110,13 +114,43 @@ enum KeyLayerHIDMappingSupport {
         return (foreign + everywhere + external, foreign + everywhere + builtIn)
     }
 
-    /// Every keyboard must end up with one of the two tables. The report does
-    /// not say which keyboard is built in, so this is as strict as it can be.
+    /// Every keyboard must end up with one of the two tables, and when the two
+    /// differ the built-in one must be on some keyboard: a Mac with no built-in
+    /// keyboard would otherwise confirm while its built-in-only layer keys do
+    /// nothing. The report does not say which keyboard is built in, so this is
+    /// as strict as it can be.
     static func reportConfirms(_ report: String,
                                tables: (all: [SuperKeyMapping], builtIn: [SuperKeyMapping])) -> Bool {
         let found = SuperKeySupport.mappingTables(report, property: SuperKeySupport.userMappingProperty)
-        return !found.isEmpty && found.allSatisfy {
+        let each = !found.isEmpty && found.allSatisfy {
             SuperKeySupport.mappingsMatch($0, tables.all) || SuperKeySupport.mappingsMatch($0, tables.builtIn)
+        }
+        let builtInSeen = SuperKeySupport.mappingsMatch(tables.all, tables.builtIn)
+            || found.contains { SuperKeySupport.mappingsMatch($0, tables.builtIn) }
+        return each && builtInSeen
+    }
+
+    /// Built-in-only layer keys on a Mac with no built-in keyboard apply to
+    /// every keyboard instead: the setting's intent is "my main keyboard".
+    static func widenedBuiltIn(_ entries: [KeyLayerHIDEntry]) -> [KeyLayerHIDEntry] {
+        entries.map {
+            $0.scope == .builtIn ? KeyLayerHIDEntry(source: $0.source, destination: $0.destination, scope: .all) : $0
+        }
+    }
+
+    // MARK: - Persisted ownership
+
+    static func encodeOwned(_ mappings: [SuperKeyMapping]) -> String {
+        mappings.map { "\($0.source):\($0.destination)" }.joined(separator: ",")
+    }
+
+    static func decodeOwned(_ text: String?) -> [SuperKeyMapping] {
+        (text ?? "").split(separator: ",").compactMap { pair in
+            let parts = pair.split(separator: ":")
+            guard parts.count == 2, let source = UInt64(parts[0]), let destination = UInt64(parts[1]) else {
+                return nil
+            }
+            return SuperKeyMapping(source: source, destination: destination)
         }
     }
 }

@@ -102,10 +102,9 @@ enum DefaultsKey {
     static let superKeyExceptions = "superKeyExceptions"
     static let keyLayersEnabled = "keyLayersEnabled"            // QMK-style layers on the Mac keyboard
     static let keyLayersConfiguration = "keyLayersConfiguration" // KeyLayerStorage JSON; empty = default layer
-    static let keyLayersExceptions = "keyLayersExceptions"
     // Machine state, never exported: the layer keys may be in the keyboard
     // mapping table and must be cleared at the next chance.
-    static let keyLayersMappingApplied = "keyLayersMappingApplied"
+    static let keyLayersMappedEntries = "keyLayersMappedEntries"  // "src:dst,…" this feature wrote
     static let switcherEnabled = "switcherEnabled"
     static let switcherTakeOverSystemShortcuts = "switcherTakeOverSystemShortcuts"
     // Machine state, never exported: the system shortcuts this process owns,
@@ -1328,7 +1327,6 @@ enum Defaults {
         DefaultsKey.superKeySoloAction: SuperKeySoloAction.none.rawValue,
         DefaultsKey.keyLayersEnabled: false,
         DefaultsKey.keyLayersConfiguration: defaultKeyLayersConfiguration,
-        DefaultsKey.keyLayersExceptions: [String](),
         DefaultsKey.smoothScrollExceptions: [String](),
         DefaultsKey.linearScrollExceptions: [String](),
         DefaultsKey.scrollSpeedExceptions: [String](),

@@ -46,8 +46,11 @@ enum KeyLayerKeys {
         names[keyCode] != nil && !isModifier(keyCode)
     }
 
+    /// Modifiers are never outputs: a rewritten key-down with a modifier's code
+    /// is not a flags change, so it would act as nothing. Output modifiers ride
+    /// on the output key instead.
     static func canBeOutput(_ keyCode: UInt16) -> Bool {
-        names[keyCode] != nil && keyCode != capsLock
+        names[keyCode] != nil && keyCode != capsLock && !isModifier(keyCode)
     }
 
     static func scopesOverlap(_ a: LayerDeviceScope, _ b: LayerDeviceScope) -> Bool {

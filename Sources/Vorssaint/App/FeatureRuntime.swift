@@ -267,12 +267,7 @@ final class FeatureRuntime: ObservableObject {
         .mouseClickDebounce: { MouseClickDebounceService.shared.syncWithPreferences() },
         .keyboardDebounce: { KeyboardDebounceService.shared.syncWithPreferences() },
         .quitWindowProtection: { QuitProtectionService.shared.syncWithPreferences() },
-        // Layers read the Super Key's switch and key: a layer key can't be the
-        // Super Key's own key, and layer keys widen to all keyboards while it runs.
-        .superKey: {
-            SuperKeyService.shared.syncWithPreferences()
-            KeyLayersService.shared.syncWithPreferences()
-        },
+        .superKey: { SuperKeyService.shared.syncWithPreferences() },
         .keyboardLayers: { KeyLayersService.shared.syncWithPreferences() },
         .textSnippets: {
             TextSnippetService.shared.syncWithPreferences()

@@ -196,11 +196,13 @@ enum KeymapImport {
                       layers: ordered.map { $0.map { decode(value: $0, newNumbering: newNumbering) } })
     }
 
-    /// QMK renumbered its layer keycodes in 0.19 (2022-11). Files from older
-    /// firmware hold MO at 0x5100 and nothing in the new 0x52xx block.
+    /// QMK renumbered its layer keycodes in 0.19 (2022-11). Only blocks that
+    /// mean a layer key in one scheme and nothing in the other decide it:
+    /// 0x5200–0x521F is DF in the old scheme and TO in the new one, so it is
+    /// left out.
     static func usesNewNumbering(_ values: [Int]) -> Bool {
-        let new = values.contains { (0x5200...0x52DF).contains($0) }
-        let old = values.contains { (0x5100...0x511F).contains($0) || (0x5300...0x531F).contains($0)
+        let new = values.contains { (0x5220...0x52DF).contains($0) }
+        let old = values.contains { (0x5100...0x511F).contains($0) || (0x5300...0x541F).contains($0)
             || (0x5800...0x581F).contains($0) }
         return new || !old
     }

@@ -543,6 +543,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/KeyboardDebounce/KeyboardDebounceSupport.swift
         Sources/Vorssaint/Services/SuperKey/SuperKeySupport.swift
         Sources/Vorssaint/Services/SuperKey/SuperKeyMappingGuard.swift
+        Sources/Vorssaint/Services/KeyLayers/HIDMappingTableLock.swift
         Sources/Vorssaint/Core/SuperKeyStrings.swift
         Sources/Vorssaint/Core/KeyLayersStrings.swift
         Sources/Vorssaint/Core/KeyLayersSearchKeywords.swift

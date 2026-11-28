@@ -5,10 +5,12 @@ import Darwin
 import Foundation
 
 /// Writes, confirms and removes the layer keys in the keyboard mapping table.
-/// Blocking: call it off the main thread, on one serial queue.
+/// Blocking: call it off the main thread. Every call holds
+/// `HIDMappingTableLock`, which the Super Key takes too.
 enum KeyLayerHIDMapping {
     enum Result: Equatable {
-        case applied
+        /// In place; each layer's key arrives as this key code.
+        case applied([UUID: UInt16])
         case noKeyboard
         /// Something else already maps these layer keys (usage values).
         case conflict(Set<UInt64>)
@@ -24,41 +26,105 @@ enum KeyLayerHIDMapping {
     private static let builtInKeyboard = #"{"PrimaryUsagePage":1,"PrimaryUsage":6,"Built-In":true}"#
     private static let commandTimeout: TimeInterval = 5
 
-    static func apply(_ entries: [KeyLayerHIDEntry]) -> Result {
+    /// The exact entries this feature wrote and may take out again. Written
+    /// before any table write, so a crash mid-write still leaves them known.
+    private static var owned: [SuperKeyMapping] {
+        get { KeyLayerHIDMappingSupport.decodeOwned(UserDefaults.standard.string(forKey: DefaultsKey.keyLayersMappedEntries)) }
+        set {
+            if newValue.isEmpty {
+                UserDefaults.standard.removeObject(forKey: DefaultsKey.keyLayersMappedEntries)
+            } else {
+                UserDefaults.standard.set(KeyLayerHIDMappingSupport.encodeOwned(newValue),
+                                          forKey: DefaultsKey.keyLayersMappedEntries)
+            }
+        }
+    }
+
+    static var mayHaveEntries: Bool { !owned.isEmpty }
+
+    /// Applies the requests, or leaves none of our entries behind: a layer key
+    /// mapped to a function key nobody listens for is a dead key.
+    static func apply(_ requests: [KeyLayerHIDRequest]) -> Result {
+        HIDMappingTableLock.withLock {
+            let result = applyLocked(requests)
+            if case .applied = result { return result }
+            _ = clearLocked()
+            return result
+        }
+    }
+
+    private static func applyLocked(_ requests: [KeyLayerHIDRequest]) -> Result {
         guard let report = get() else { return .systemRefused }
         let foreign: [SuperKeyMapping]
-        switch KeyLayerHIDMappingSupport.foreignMappings(in: report) {
+        switch KeyLayerHIDMappingSupport.foreignMappings(in: report, owned: owned) {
         case .noKeyboard: return .noKeyboard
         case .inconsistent: return .inconsistent
         case .unreadable: return .systemRefused
         case .consistent(let mappings): foreign = mappings
         }
-        let conflicts = KeyLayerHIDMappingSupport.conflictingSources(entries, foreign: foreign)
+        let conflicts = KeyLayerHIDMappingSupport.conflictingSources(requests, foreign: foreign)
         guard conflicts.isEmpty else { return .conflict(conflicts) }
-        let tables = KeyLayerHIDMappingSupport.tables(foreign: foreign, entries: entries)
-        if KeyLayerHIDMappingSupport.reportConfirms(report, tables: tables) { return .applied }
-        guard set(tables.all, matching: allKeyboards) else { return .systemRefused }
-        if !SuperKeySupport.mappingsMatch(tables.all, tables.builtIn) {
-            guard set(tables.builtIn, matching: builtInKeyboard) else { return .systemRefused }
+        let assigned = KeyLayerHIDMappingSupport.assign(requests, foreign: foreign)
+        var entries = assigned.map(\.entry)
+        let keyCodes = Dictionary(uniqueKeysWithValues: assigned.compactMap { pair -> (UUID, UInt16)? in
+            KeyLayerHIDMappingSupport.keyCode(forDestination: pair.entry.destination).map { (pair.request.layerID, $0) }
+        })
+        // Write-ahead: until readback confirms, both the old and the new
+        // entries count as ours, so a crash in between can clear either.
+        owned = (owned + entries.map(\.mapping)).uniqued()
+        var tables = KeyLayerHIDMappingSupport.tables(foreign: foreign, entries: entries)
+        if !KeyLayerHIDMappingSupport.reportConfirms(report, tables: tables) {
+            guard write(tables) else { return .systemRefused }
+            guard var readback = get() else { return .systemRefused }
+            if !KeyLayerHIDMappingSupport.reportConfirms(readback, tables: tables),
+               entries.contains(where: { $0.scope == .builtIn }) {
+                // No keyboard took the built-in table: this Mac has none.
+                entries = KeyLayerHIDMappingSupport.widenedBuiltIn(entries)
+                tables = KeyLayerHIDMappingSupport.tables(foreign: foreign, entries: entries)
+                guard write(tables), let again = get() else { return .systemRefused }
+                readback = again
+            }
+            guard KeyLayerHIDMappingSupport.reportConfirms(readback, tables: tables) else { return .systemRefused }
         }
-        guard let readback = get() else { return .systemRefused }
-        return KeyLayerHIDMappingSupport.reportConfirms(readback, tables: tables) ? .applied : .systemRefused
+        owned = entries.map(\.mapping)
+        return .applied(keyCodes)
     }
 
-    /// Takes out every entry pointing at a layer destination and nothing else.
+    private static func write(_ tables: (all: [SuperKeyMapping], builtIn: [SuperKeyMapping])) -> Bool {
+        guard set(tables.all, matching: allKeyboards) else { return false }
+        if SuperKeySupport.mappingsMatch(tables.all, tables.builtIn) { return true }
+        return set(tables.builtIn, matching: builtInKeyboard)
+    }
+
+    /// Takes out every entry this feature wrote and nothing else.
     @discardableResult
     static func clear() -> Bool {
+        HIDMappingTableLock.withLock { clearLocked() }
+    }
+
+    private static func clearLocked() -> Bool {
+        let mine = owned
+        guard !mine.isEmpty else { return true }
         guard let report = get() else { return false }
-        switch KeyLayerHIDMappingSupport.foreignMappings(in: report) {
-        case .noKeyboard:
+        let tables = SuperKeySupport.mappingTables(report, property: SuperKeySupport.userMappingProperty)
+        guard tables.contains(where: { $0.contains(where: mine.contains) }) else {
+            owned = []
             return true
+        }
+        switch KeyLayerHIDMappingSupport.foreignMappings(in: report, owned: mine) {
+        case .noKeyboard:
+            return false
         case .inconsistent, .unreadable:
+            // Keyboards differ in someone else's entries: one write would copy
+            // one keyboard's table onto the others. Ownership stays recorded so
+            // the next clear (a later launch, a resync) tries again.
             return false
         case .consistent(let foreign):
-            let tables = (all: foreign, builtIn: foreign)
-            if KeyLayerHIDMappingSupport.reportConfirms(report, tables: tables) { return true }
-            guard set(foreign, matching: allKeyboards), let readback = get() else { return false }
-            return KeyLayerHIDMappingSupport.reportConfirms(readback, tables: tables)
+            guard set(foreign, matching: allKeyboards), let readback = get(),
+                  KeyLayerHIDMappingSupport.reportConfirms(readback, tables: (foreign, foreign))
+            else { return false }
+            owned = []
+            return true
         }
     }
 
@@ -77,6 +143,12 @@ enum KeyLayerHIDMapping {
         let result = BoundedProcessRunner.run(hidutil, arguments, timeout: commandTimeout,
                                               maxOutputBytes: 4 * 1024 * 1024)
         return (result.timedOut ? -1 : result.status, String(decoding: result.output, as: UTF8.self))
+    }
+}
+
+private extension Array where Element == SuperKeyMapping {
+    func uniqued() -> [SuperKeyMapping] {
+        reduce(into: []) { result, mapping in if !result.contains(mapping) { result.append(mapping) } }
     }
 }
 

@@ -27,16 +27,17 @@ enum KeyLayersStatus: Equatable {
 /// Two halves, like the Super Key: the keyboard mapping table turns each layer
 /// key into a spare function key (`KeyLayerHIDMapping`), and an event tap feeds
 /// every key event through `KeyLayerEngine`, rewriting events in place so
-/// timestamps, autorepeat and the event source all stay real. Nothing is
-/// installed while the feature is off, and the mapping comes out whenever it
-/// goes off, the session ends or the app quits.
+/// timestamps, autorepeat and the event source all stay real. The mapping is
+/// only written while the tap is live, and it comes out whenever the feature
+/// goes off, a write fails, the session ends or the app quits, so a layer key
+/// is never left mapped to a key nobody listens for.
 final class KeyLayersService: ObservableObject {
     static let shared = KeyLayersService()
 
     @Published private(set) var status: KeyLayersStatus = .off
     @Published private(set) var activeLayerIDs: Set<UUID> = []
     /// True while the Super Key is on, which widens every layer key to all
-    /// keyboards (see `KeyLayerHIDMappingSupport.entries`).
+    /// keyboards (see `KeyLayerHIDMappingSupport.requests`).
     @Published private(set) var scopesWidenedForSuperKey = false
     /// The last physical key pressed, for the editor's live preview. Only
     /// published while something asked for it.
@@ -62,18 +63,23 @@ final class KeyLayersService: ObservableObject {
     /// The tap thread is on its way out; a start meanwhile restarts it after.
     private var tapStopping = false
     private var pendingTapRestart = false
+    /// Bumped by every stop and every new mapping request. A queued write
+    /// whose generation is stale does nothing.
+    private var mappingGeneration: UInt = 0
 
     // Main thread.
     private var appliedConfiguration: KeyLayerConfiguration?
-    private var appliedEntries: [KeyLayerHIDEntry] = []
+    private var wantedRequests: [KeyLayerHIDRequest] = []
+    private var appliedRequests: [KeyLayerHIDRequest]?
+    private var superKeyConflicts: Set<UInt16> = []
+    private var mappingPendingTap = false
     private var wakeObserver: NSObjectProtocol?
-    private var holdWatchdog: DispatchWorkItem?
+    private var holdWatchdogs: [UInt16: DispatchWorkItem] = [:]
     private var keyboardRetry: DispatchWorkItem?
 
     /// Writes happen off main, in order. `mappingGuard` is touched only there.
     private let mappingQueue = DispatchQueue(label: "com.vorssaint.utils.key-layers-mapping")
     private var mappingGuard: KeyLayerMappingGuard.Handle?
-    private var mappingGeneration: UInt = 0
 
     private init() {
         SessionActivity.shared.onChange { [weak self] _ in self?.syncWithPreferences() }
@@ -98,37 +104,39 @@ final class KeyLayersService: ObservableObject {
         let superKeyOn = AppFeature.superKey.isAvailable && defaults.bool(forKey: DefaultsKey.superKeyEnabled)
         var configuration = KeyLayerStorage.load(from: defaults)
         // The Super Key's own key is never a layer key while it is on: it owns
-        // that key, and its table entry would otherwise read as a conflict.
-        let superKeySource = SuperKeySource.sanitized(defaults.string(forKey: DefaultsKey.superKeySource))
-        var superKeyConflicts: Set<UInt16> = []
+        // that key in the mapping table.
+        let superKeyCode = UInt16(SuperKeySource.sanitized(defaults.string(forKey: DefaultsKey.superKeySource)).keyCode)
+        var conflicts: Set<UInt16> = []
         if superKeyOn {
-            for index in configuration.layers.indices
-            where configuration.layers[index].trigger?.keyCode == UInt16(superKeySource.keyCode) {
-                superKeyConflicts.insert(UInt16(superKeySource.keyCode))
+            for index in configuration.layers.indices where configuration.layers[index].trigger?.keyCode == superKeyCode {
+                conflicts.insert(superKeyCode)
                 configuration.layers[index].trigger = nil
             }
         }
+        superKeyConflicts = conflicts
         scopesWidenedForSuperKey = superKeyOn
-        let entries = KeyLayerHIDMappingSupport.entries(for: configuration, widenScopes: superKeyOn)
-        let deadTap = lifecycleLock.withLock { tap.map { !CGEvent.tapIsEnabled(tap: $0) } ?? false }
-        if deadTap { stopTap() }
+        wantedRequests = KeyLayerHIDMappingSupport.requests(for: configuration, widenScopes: superKeyOn)
 
+        let deadTap = lifecycleLock.withLock { tap.map { !CGEvent.tapIsEnabled(tap: $0) } ?? false }
+        if deadTap {
+            stopTap()
+            appliedRequests = nil
+        }
         if configuration != appliedConfiguration {
             let releases = stateLock.withLock { () -> [KeyLayerEngine.Decision] in
                 let releases = engine.reset()
                 engine = KeyLayerEngine(configuration: configuration)
-                triggerLayers = KeyLayerHIDMappingSupport.layerIDs(for: configuration)
                 return releases
             }
             perform(releases)
+            cancelWatchdogs()
             appliedConfiguration = configuration
         }
         startTap()
-        if entries != appliedEntries || !mappingSettled {
-            appliedEntries = entries
-            applyMapping(entries, extraConflicts: superKeyConflicts)
-        } else if !superKeyConflicts.isEmpty {
-            status = .conflict(superKeyConflicts)
+        if wantedRequests != appliedRequests || !mappingSettled {
+            requestMapping()
+        } else {
+            publishSettledStatus()
         }
         observeWake()
     }
@@ -139,32 +147,24 @@ final class KeyLayersService: ObservableObject {
     }
 
     private func stop(synchronously: Bool = false) {
+        keyboardRetry?.cancel()
+        keyboardRetry = nil
+        mappingPendingTap = false
         cancelWatchdogs()
         stopTap()
+        lifecycleLock.withLock { mappingGeneration &+= 1 }
         let releases = stateLock.withLock { () -> [KeyLayerEngine.Decision] in
             capturing = false
             return engine.reset()
         }
         perform(releases)
         appliedConfiguration = nil
-        appliedEntries = []
-        mappingGeneration &+= 1
+        appliedRequests = nil
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
             self.wakeObserver = nil
         }
-        let clear = { [weak self] in
-            guard let self else { return }
-            if let handle = self.mappingGuard {
-                // The guard clears for us; a failed guard falls back to a direct clear.
-                if !handle.stop() { KeyLayerHIDMapping.clear() }
-                self.mappingGuard = nil
-            } else if UserDefaults.standard.bool(forKey: DefaultsKey.keyLayersMappingApplied) {
-                KeyLayerHIDMapping.clear()
-            }
-            UserDefaults.standard.set(false, forKey: DefaultsKey.keyLayersMappingApplied)
-        }
-        if synchronously { mappingQueue.sync(execute: clear) } else { mappingQueue.async(execute: clear) }
+        enqueueClear(synchronously: synchronously)
         status = .off
         activeLayerIDs = []
     }
@@ -179,43 +179,83 @@ final class KeyLayersService: ObservableObject {
         }
     }
 
-    private func applyMapping(_ entries: [KeyLayerHIDEntry], extraConflicts: Set<UInt16>) {
+    private func publishSettledStatus() {
+        guard mappingSettled else { return }
+        status = superKeyConflicts.isEmpty ? .running : .conflict(superKeyConflicts)
+    }
+
+    private var tapIsLive: Bool {
+        lifecycleLock.withLock { (tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false) && !tapStopping }
+    }
+
+    /// Writes the wanted layer keys once the tap can hear them. A request made
+    /// before the tap is up waits for `tapDidStart`.
+    private func requestMapping() {
         keyboardRetry?.cancel()
         keyboardRetry = nil
-        let generation = mappingGeneration
-        let clearsCapsLock = entries.contains { $0.source == 0x700000039 }
+        guard tapIsLive else {
+            mappingPendingTap = true
+            return
+        }
+        mappingPendingTap = false
+        let requests = wantedRequests
+        let generation = lifecycleLock.withLock { () -> UInt in
+            mappingGeneration &+= 1
+            return mappingGeneration
+        }
+        let clearsCapsLock = requests.contains { $0.source == 0x700000039 }
         mappingQueue.async { [weak self] in
             guard let self else { return }
-            if self.mappingGuard == nil, !entries.isEmpty {
+            // Re-checked on the queue: a stop or a newer request since then
+            // means this write must not happen.
+            let authorized = self.lifecycleLock.withLock {
+                generation == self.mappingGeneration && !self.tapStopping && self.tap != nil
+            }
+            guard authorized else { return }
+            if self.mappingGuard == nil {
                 self.mappingGuard = KeyLayerMappingGuard.start()
-                guard self.mappingGuard != nil else {
-                    DispatchQueue.main.async { self.finishMapping(.systemRefused, generation: generation,
-                                                                  extraConflicts: extraConflicts) }
-                    return
-                }
             }
-            // Written ahead: a crash mid-write leaves the next launch allowed to clean.
-            UserDefaults.standard.set(true, forKey: DefaultsKey.keyLayersMappingApplied)
-            let result = KeyLayerHIDMapping.apply(entries)
-            if result == .applied, clearsCapsLock { Self.setCapsLock(false) }
-            DispatchQueue.main.async {
-                self.finishMapping(result, generation: generation, extraConflicts: extraConflicts)
+            let result: KeyLayerHIDMapping.Result
+            if self.mappingGuard == nil {
+                result = .systemRefused
+            } else if requests.isEmpty {
+                KeyLayerHIDMapping.clear()
+                result = .applied([:])
+            } else {
+                result = KeyLayerHIDMapping.apply(requests)
             }
+            if case .applied = result, clearsCapsLock { Self.setCapsLock(false) }
+            DispatchQueue.main.async { self.finishMapping(result, requests: requests, generation: generation) }
         }
     }
 
-    private func finishMapping(_ result: KeyLayerHIDMapping.Result, generation: UInt,
-                               extraConflicts: Set<UInt16>) {
-        guard generation == mappingGeneration else { return }
-        stateLock.withLock { capturing = result == .applied }
+    private func finishMapping(_ result: KeyLayerHIDMapping.Result, requests: [KeyLayerHIDRequest],
+                               generation: UInt) {
+        guard lifecycleLock.withLock({ generation == mappingGeneration }) else { return }
+        if case .applied(let keyCodes) = result {
+            stateLock.withLock {
+                triggerLayers = Dictionary(uniqueKeysWithValues: keyCodes.map { ($0.value, $0.key) })
+                capturing = true
+            }
+            appliedRequests = requests
+            status = superKeyConflicts.isEmpty ? .running : .conflict(superKeyConflicts)
+            return
+        }
+        // Nothing of ours is left in the table (apply clears on failure), so
+        // the tap must not treat stale key codes as layer keys either.
+        stateLock.withLock {
+            capturing = false
+            triggerLayers = [:]
+        }
+        appliedRequests = nil
         switch result {
         case .applied:
-            status = extraConflicts.isEmpty ? .running : .conflict(extraConflicts)
+            break
         case .noKeyboard:
             status = .waitingForKeyboard
             let retry = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.applyMapping(self.appliedEntries, extraConflicts: extraConflicts)
+                guard let self, self.appliedConfiguration != nil else { return }
+                self.requestMapping()
             }
             keyboardRetry = retry
             DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: retry)
@@ -223,13 +263,27 @@ final class KeyLayersService: ObservableObject {
             let keyCodes = Set(usages.compactMap { usage in
                 KeyLayerKeys.keyCodeForHIDUsage[UInt8(truncatingIfNeeded: usage & 0xFF)]
             })
-            status = .conflict(keyCodes.union(extraConflicts))
+            status = .conflict(keyCodes.union(superKeyConflicts))
         case .inconsistent:
             status = .inconsistentKeyboards
         case .systemRefused:
             logger.error("The keyboard mapping for layer keys was refused")
             status = .systemRefused
         }
+    }
+
+    /// The guard clears for us when it is running; without one, or if it
+    /// fails, the clear runs here. Either way only our own entries go.
+    private func enqueueClear(synchronously: Bool) {
+        let clear = { [weak self] in
+            guard let self else { return }
+            if let handle = self.mappingGuard {
+                self.mappingGuard = nil
+                if handle.stop() { return }
+            }
+            if KeyLayerHIDMapping.mayHaveEntries { KeyLayerHIDMapping.clear() }
+        }
+        if synchronously { mappingQueue.sync(execute: clear) } else { mappingQueue.async(execute: clear) }
     }
 
     /// Sleep can bring a keyboard back without its mapping; waking is the
@@ -239,9 +293,9 @@ final class KeyLayersService: ObservableObject {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
+            guard let self, self.appliedConfiguration != nil else { return }
             self.resetEngine()
-            self.applyMapping(self.appliedEntries, extraConflicts: [])
+            self.requestMapping()
         }
     }
 
@@ -275,6 +329,10 @@ final class KeyLayersService: ObservableObject {
         }
     }
 
+    private func tapDidStart() {
+        if mappingPendingTap, appliedConfiguration != nil { requestMapping() }
+    }
+
     private func runEventTap() {
         autoreleasepool {
             let runLoop = CFRunLoopGetCurrent()
@@ -297,7 +355,14 @@ final class KeyLayersService: ObservableObject {
                     tapThread = nil
                     tapStopping = false
                 }
-                DispatchQueue.main.async { [weak self] in self?.status = .systemRefused }
+                // No tap, so no mapping: a layer key nobody hears is a dead key.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.mappingPendingTap = false
+                    self.appliedRequests = nil
+                    self.enqueueClear(synchronously: false)
+                    self.status = .systemRefused
+                }
                 return
             }
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
@@ -307,6 +372,7 @@ final class KeyLayersService: ObservableObject {
             }
             CFRunLoopAddSource(runLoop, source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
+            DispatchQueue.main.async { [weak self] in self?.tapDidStart() }
             // A stop that came before the run loop was published could not
             // reach it; honour it here instead of running on.
             if !lifecycleLock.withLock({ tapStopping }) { CFRunLoopRun() }
@@ -338,29 +404,29 @@ final class KeyLayersService: ObservableObject {
         let flags = GlobalShortcutModifiers(cgFlags: event.flags)
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
 
-        typealias Outcome = (decisions: [KeyLayerEngine.Decision], report: Bool, isTrigger: Bool)
+        typealias Outcome = (decisions: [KeyLayerEngine.Decision], report: Bool, trigger: UUID?)
         let result = stateLock.withLock { () -> Outcome? in
             guard capturing else { return nil }
-            let engineEvent: KeyLayerEngine.Event
             if let layerID = triggerLayers[keyCode] {
                 switch type {
                 case .keyDown:
-                    if isRepeat { return ([.swallow], false, true) }
-                    engineEvent = .triggerDown(layerID: layerID, flags: flags, timestamp: event.timestamp)
+                    if isRepeat { return ([.swallow], false, layerID) }
+                    return (engine.handle(.triggerDown(layerID: layerID, flags: flags, timestamp: event.timestamp)),
+                            false, layerID)
                 case .keyUp:
-                    engineEvent = .triggerUp(layerID: layerID, timestamp: event.timestamp)
+                    return (engine.handle(.triggerUp(layerID: layerID, timestamp: event.timestamp)), false, layerID)
                 default:
-                    return ([.pass], false, true)
+                    return ([.pass], false, layerID)
                 }
-                return (engine.handle(engineEvent), false, true)
             }
+            let engineEvent: KeyLayerEngine.Event
             switch type {
             case .keyDown: engineEvent = .keyDown(keyCode: keyCode, flags: flags, isRepeat: isRepeat)
             case .keyUp: engineEvent = .keyUp(keyCode: keyCode)
             case .flagsChanged: engineEvent = .modifiersChanged
-            default: return ([.pass], false, false)
+            default: return ([.pass], false, nil)
             }
-            return (engine.handle(engineEvent), reportPresses && type == .keyDown && !isRepeat, false)
+            return (engine.handle(engineEvent), reportPresses && type == .keyDown && !isRepeat, nil)
         }
         guard let result else { return Unmanaged.passUnretained(event) }
         if result.report {
@@ -371,27 +437,31 @@ final class KeyLayersService: ObservableObject {
                 }
             }
         }
+        if let layerID = result.trigger, !isRepeat {
+            if type == .keyDown {
+                DispatchQueue.main.async { [weak self] in self?.armHoldWatchdog(keyCode: keyCode, layerID: layerID) }
+            } else if type == .keyUp {
+                DispatchQueue.main.async { [weak self] in self?.cancelWatchdog(keyCode: keyCode) }
+            }
+        }
 
         var outcome: Unmanaged<CGEvent>? = Unmanaged.passUnretained(event)
         for (index, decision) in result.decisions.enumerated() {
-            if index == 0 {
-                switch decision {
-                case .pass:
-                    break
-                case .swallow:
-                    outcome = nil
-                case .rewrite(let output, let modifiers):
-                    event.setIntegerValueField(.keyboardEventKeycode, value: Int64(output))
-                    event.flags = Self.flags(event.flags, replacingWith: output, modifiers: modifiers)
-                default:
-                    perform([decision])
-                }
-            } else {
+            guard index == 0 else {
+                perform([decision])
+                continue
+            }
+            switch decision {
+            case .pass:
+                break
+            case .swallow:
+                outcome = nil
+            case .rewrite(let output, let modifiers):
+                event.setIntegerValueField(.keyboardEventKeycode, value: Int64(output))
+                event.flags = Self.flags(event.flags, replacingWith: output, modifiers: modifiers)
+            default:
                 perform([decision])
             }
-        }
-        if result.isTrigger, type == .keyDown, !isRepeat {
-            DispatchQueue.main.async { [weak self] in self?.armHoldWatchdog(keyCode: keyCode) }
         }
         return outcome
     }
@@ -419,10 +489,7 @@ final class KeyLayersService: ObservableObject {
             case .toggleCapsLock:
                 DispatchQueue.main.async { Self.setCapsLock(!(Self.capsLockIsOn() ?? false)) }
             case .activeLayersChanged(let layers):
-                DispatchQueue.main.async { [weak self] in
-                    self?.activeLayerIDs = layers
-                    if layers.isEmpty { self?.cancelWatchdogs() }
-                }
+                DispatchQueue.main.async { [weak self] in self?.activeLayerIDs = layers }
             }
         }
     }
@@ -435,28 +502,38 @@ final class KeyLayersService: ObservableObject {
 
     // MARK: - Lost releases
 
-    /// The layer key arrives as a function key that does not autorepeat, so a
-    /// lost key-up cannot be noticed from events. While a layer key is held,
-    /// its real state is polled; a key found up ends the hold.
-    private func armHoldWatchdog(keyCode: UInt16) {
-        holdWatchdog?.cancel()
+    /// A layer key arrives as a function key that does not autorepeat, so a
+    /// lost key-up cannot be noticed from events. While one is held its real
+    /// state is polled; found up, that one layer key is released as if its
+    /// key-up had arrived. Locked and other held layers are left alone.
+    private func armHoldWatchdog(keyCode: UInt16, layerID: UUID) {
+        holdWatchdogs[keyCode]?.cancel()
         let check = DispatchWorkItem { [weak self] in
             guard let self else { return }
             if CGEventSource.keyState(.hidSystemState, key: CGKeyCode(keyCode)) {
-                self.armHoldWatchdog(keyCode: keyCode)
-            } else {
-                self.resetEngine()
+                self.armHoldWatchdog(keyCode: keyCode, layerID: layerID)
+                return
             }
+            self.holdWatchdogs[keyCode] = nil
+            let now = DispatchTime.now().uptimeNanoseconds
+            let decisions = self.stateLock.withLock {
+                self.engine.handle(.triggerUp(layerID: layerID, timestamp: now))
+            }
+            self.perform(decisions)
         }
-        holdWatchdog = check
+        holdWatchdogs[keyCode] = check
         let firstRepeat = NSEvent.keyRepeatDelay
         let interval = firstRepeat.isFinite && firstRepeat > 0 ? min(30, max(3, firstRepeat * 2)) : 3
         DispatchQueue.main.asyncAfter(deadline: .now() + interval, execute: check)
     }
 
+    private func cancelWatchdog(keyCode: UInt16) {
+        holdWatchdogs.removeValue(forKey: keyCode)?.cancel()
+    }
+
     private func cancelWatchdogs() {
-        holdWatchdog?.cancel()
-        holdWatchdog = nil
+        holdWatchdogs.values.forEach { $0.cancel() }
+        holdWatchdogs = [:]
     }
 
     // MARK: - Caps Lock
