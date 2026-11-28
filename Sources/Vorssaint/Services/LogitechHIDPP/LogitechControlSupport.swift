@@ -96,6 +96,14 @@ enum LogitechControlSupport {
         transitions(from: held, to: [])
     }
 
+    /// Backoff for re-probing a direct mouse that stopped answering: quick
+    /// at first (a fresh Bluetooth pairing settles within seconds), then
+    /// once every 30 seconds while the device stays attached.
+    static func probeRetryDelay(attempt: Int) -> TimeInterval {
+        let delays: [TimeInterval] = [1, 2, 5, 10]
+        return attempt < delays.count ? delays[max(attempt, 0)] : 30
+    }
+
     static func accessState(forOpenResult result: Int32) -> LogitechAccessState {
         switch UInt32(bitPattern: result) {
         case 0: return .ok

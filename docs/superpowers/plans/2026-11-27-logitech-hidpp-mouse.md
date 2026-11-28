@@ -100,11 +100,11 @@ The Vorssaint maintainers have closed this idea as "not planned" three times: #3
 
 | ID | Question                                                                                         | Result                                                                                                                                                                                                                                           |
 | -- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S1 | Does opening the HID++ collection need Input Monitoring?                                         | **Bolt: no.** `IOHIDCheckAccess(ListenEvent)` reported denied, yet `IOHIDDeviceOpen` on `FF00/0002` succeeded and every request answered. **BLE: untested.** The card already explains a `kIOReturnNotPermitted` open if one happens. |
+| S1 | Does opening the HID++ collection need Input Monitoring? | **No, on Bolt or Bluetooth.** Both opened and answered without any Input Monitoring prompt; only Accessibility (for posting buttons) is used. |
 | S2 | Which physical control sends `0xC3`, `0xC4`, `0x1A0`?                                            | Pending: run `./hidpp-probe buttons` with BetterMouse quit                                                                                                                                                                                       |
 | S3 | What does each control do natively with no driver running? | **Gesture button: a real HID Button 6, drags included** (still works with the feature off and uninstalled). **Haptic panel: a Control+Option key chord.** Wheel mode: toggles the ratchet. So by default only the haptic panel is diverted; the gesture switch stays for older mice (MX Master 2S, #4451) |
 | S4 | After a synthetic `otherMouseDown`, does real motion arrive as `otherMouseDragged`?              | Pending: needed for the Spaces drag gesture. The posts use a `.hidSystemState` source, which is the likeliest to work. Fallback: divert with rawXY (`0x33`) and synthesize drags                                                               |
-| S5 | Same feature indices on BLE; does `0x1D4B` fire on wake?                                         | Pending                                                                                                                                                                                                                                          |
+| S5 | Do Bluetooth and Bolt both work, and does the mouse re-arm after waking? | **Yes.** Sleep/wake and switching back and forth between Bolt and Bluetooth worked every time. The first-ever Bluetooth pairing needed a Vorssaint restart: the fresh link opened but didn't answer HID++ yet, and Bluetooth gives no reconnect signal. A stalled Bluetooth session is now re-probed with backoff (1, 2, 5, 10 s, then every 30 s) and state changes are logged. |
 
 **Captured from the real mouse** (MX Master 4, Bolt `046D:C548`, slot 2, BetterMouse running):
 
@@ -181,8 +181,9 @@ The probe is a throwaway Swift CLI, not part of the repo. It lives at `/private/
   - [x] **H9:** Settings → System monitor → Power: turn on **Peripheral battery**. The menu bar panel's Power section then lists MX Master 4. A menu bar item is also available. *Turning it on prompts for Bluetooth, which the existing Bluetooth battery reader needs; the Logitech reading itself doesn't.*
   - [x] **H10:** Thumbwheel horizontal scroll works after leaving BetterMouse (stale diversion reclaimed).
   - [x] **H11:** "Reverse thumb wheel direction" flips thumbwheel scrolling, and the setting survives a mouse power cycle.
-- [ ] **Task 10: Hardware verification (BLE).** Pair the mouse over Bluetooth and repeat H1–H10. Note whether macOS asks for Input Monitoring (S1).
-- [ ] **Task 11: Fix-ups from Tasks 9 and 10**, including the S4 fallback if drags don't work.
+- [x] **Task 10: Hardware verification (Bluetooth).** Passed; see S5. Re-test a first-time pairing after the retry fix to confirm no restart is needed.
+- [x] **Task 11: Fix-ups from Tasks 9 and 10.** Drag tap, conflict lockout, native gesture default, thumb wheel reverse, Bluetooth re-probe.
+- [ ] **Task 11b (deferred by Dave): Thumb wheel speed.** Would mean taking over the thumb wheel (it reports 120 steps per turn when taken over) and sending scaled horizontal scrolling; opt-in, only active when the speed isn't 1×.
 - [ ] **Task 12 (optional): Haptic feedback** on diverted press (`0x19B0` fn4). Ship it read-only first.
 - [ ] **Task 13: Soak for 1–2 weeks as the daily driver**, then decide on upstreaming.
 

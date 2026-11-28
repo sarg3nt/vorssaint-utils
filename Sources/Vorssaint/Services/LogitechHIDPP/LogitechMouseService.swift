@@ -50,6 +50,9 @@ final class LogitechMouseService: ObservableObject {
     private var runningAppsObservation: NSKeyValueObservation?
     /// Synthetic buttons currently down, so moves can become their drags.
     private var heldButtons: Set<Int64> = []
+    /// Probe retries per direct (Bluetooth) device that stopped answering.
+    private var retryAttempts: [UInt64: Int] = [:]
+    private var lastStates: [String: LogitechSessionState] = [:]
     private var dragTap: CFMachPort?
     private var dragTapSource: CFRunLoopSource?
     private var batteryTimer: Timer?
@@ -118,6 +121,8 @@ final class LogitechMouseService: ObservableObject {
         batteryTimer = nil
         allSessions.forEach { $0.release() }
         sessions.removeAll()
+        retryAttempts.removeAll()
+        lastStates.removeAll()
         heldButtons.removeAll()
         removeDragTap()
         transports.values.forEach { $0.close() }
@@ -174,6 +179,7 @@ final class LogitechMouseService: ObservableObject {
         let id = LogitechHIDTransport(device: device).registryID
         sessions[id]?.values.forEach { $0.deviceRemoved() }
         sessions[id] = nil
+        retryAttempts[id] = nil
         transports[id]?.close()
         transports[id] = nil
         publish()
@@ -207,7 +213,10 @@ final class LogitechMouseService: ObservableObject {
             now: { ProcessInfo.processInfo.systemUptime },
             schedule: { delay, block in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: block) })
         session.onTransitions = { [weak self] in self?.post($0) }
-        session.onChange = { [weak self] in self?.publish() }
+        session.onChange = { [weak self, weak session, weak transport] in
+            self?.publish()
+            if let self, let session, let transport { self.sessionChanged(session, on: transport) }
+        }
         sessions[transport.registryID, default: [:]][deviceIndex] = session
         session.start()
     }
@@ -299,6 +308,33 @@ final class LogitechMouseService: ObservableObject {
         event.type = .otherMouseDragged
         event.setIntegerValueField(.mouseEventButtonNumber, value: button)
         return Unmanaged.passUnretained(event)
+    }
+
+    /// A Bluetooth mouse that was just paired, or is still settling its
+    /// link, can open fine yet not answer HID++ for a few seconds. A Bolt
+    /// receiver announces the mouse when it comes back; Bluetooth sends no
+    /// such signal, so a stalled direct session retries with backoff for as
+    /// long as its device stays attached.
+    private func sessionChanged(_ session: LogitechDeviceSession, on transport: LogitechHIDTransport) {
+        let key = "\(transport.registryID):\(session.deviceIndex)"
+        if lastStates[key] != session.state {
+            lastStates[key] = session.state
+            Self.log.info("\(transport.isReceiver ? "bolt" : "direct", privacy: .public) slot \(session.deviceIndex, privacy: .public): \(String(describing: session.state), privacy: .public)")
+        }
+        guard !transport.isReceiver else { return }
+        let id = transport.registryID
+        guard session.state == .disconnected else {
+            if session.state == .ready || session.state == .unsupported { retryAttempts[id] = nil }
+            return
+        }
+        let attempt = retryAttempts[id, default: 0]
+        retryAttempts[id] = attempt + 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + LogitechControlSupport.probeRetryDelay(attempt: attempt)) {
+            [weak self, weak session] in
+            guard let self, let session, self.transports[id] != nil,
+                  self.sessions[id]?[session.deviceIndex] === session, session.state == .disconnected else { return }
+            session.start()
+        }
     }
 
     private func publish() {

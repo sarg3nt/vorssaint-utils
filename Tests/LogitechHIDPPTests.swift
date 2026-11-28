@@ -212,6 +212,10 @@ enum LogitechHIDPPTests {
                         == [.gesture],
                      "only controls the mouse has and lets host software divert are diverted")
 
+        suite.expect((0..<6).map(LogitechControlSupport.probeRetryDelay(attempt:)) == [1, 2, 5, 10, 30, 30]
+                        && LogitechControlSupport.probeRetryDelay(attempt: -1) == 1,
+                     "a stalled Bluetooth mouse is re-probed quickly at first, then every 30 seconds")
+
         var limiter = RedivertLimiter()
         let allowed = (0..<4).map { limiter.allow(at: TimeInterval($0) * 3) }
         suite.expect(allowed == [true, true, true, false] && limiter.allow(at: 10.5),
