@@ -171,14 +171,14 @@ The probe is a throwaway Swift CLI, not part of the repo. It lives at `/private/
 
   - [x] **H1:** In the hub, install Logitech mice and grant Accessibility. The card shows "MX Master 4" and its battery %.
   - [x] **H2:** Mouse button shortcuts → Add button. Pressing the gesture button records "Button 6" and the haptic panel records "Button 8". A bound shortcut fires.
-  - [ ] **H2b (S4):** Hold the gesture button and drag up with the Spaces gesture bound to Button 6. Mission Control / Spaces respond. *Round 1 failed: real motion never becomes `otherMouseDragged` after a synthetic press. Fixed by diverting with raw XY (`0x33`) and posting drags.*
+  - [ ] **H2b (S4):** Hold the gesture button and drag up with the Spaces gesture bound to Button 6. Mission Control / Spaces respond. *Round 1 failed: real motion never becomes `otherMouseDragged` after a synthetic press. Round 2 (raw XY `0x33` plus synthesized drags) was erratic: random jumps and gestures firing even with the mouse lifted. Round 3: raw XY is forced off (`0x23`), and while a diverted button is held a head-of-HID tap relabels `mouseMoved` as `otherMouseDragged` of that button.*
   - [x] **H3:** Switch the mouse off and on. The gesture button works again within about 1 s.
   - [x] **H4:** Sleep the Mac for 1 minute and wake it. The gesture button still works.
   - [ ] **H5:** Uninstall the feature (or turn its switch off). Mouse button shortcuts → Add button no longer sees the gesture button as Button 6, because the mouse is back to its own behavior, which for this button is nothing on macOS.
-  - [ ] **H6:** Run `killall -9 VorssaintDeveloper` (the executable name). The button stays dead until a mouse power cycle; after relaunching, it's diverted again.
-  - [ ] **H7:** Launch BetterMouse. The card shows the conflict; quitting BetterMouse brings the feature back. *Round 1 failed: BetterMouse is a menu bar app and launch notifications skip those. Now watches `runningApplications` by KVO.*
+  - [ ] **H6:** Run `killall -9 VorssaintDeveloper` (the executable name). *Better than expected: right after the kill, the haptic panel went back to its native behavior (it sent a Control+Option key chord, seen as `;7u` in the terminal), with no mouse power cycle. Relaunching diverted it again.*
+  - [ ] **H7:** Launch BetterMouse. The card shows the conflict; quitting BetterMouse brings the feature back. *Round 1 failed: BetterMouse is a menu bar app and launch notifications skip those. Round 2: the conflict is detected via KVO and the service stops, but the settings stayed editable. Round 3: the settings are greyed out and disabled while blocked.*
   - [x] **H8:** DPI slider changes pointer speed; ratchet on/off, the free spin threshold and ratchet force all take effect.
-  - [x] **H9:** Settings → System monitor → Power: turn on **Peripheral battery**. The menu bar panel's Power section then lists MX Master 4. A menu bar item is also available.
+  - [x] **H9:** Settings → System monitor → Power: turn on **Peripheral battery**. The menu bar panel's Power section then lists MX Master 4. A menu bar item is also available. *Turning it on prompts for Bluetooth, which the existing Bluetooth battery reader needs; the Logitech reading itself doesn't.*
   - [x] **H10:** Thumbwheel horizontal scroll works after leaving BetterMouse (stale diversion reclaimed).
   - [x] **H11:** "Reverse thumb wheel direction" flips thumbwheel scrolling, and the setting survives a mouse power cycle.
 - [ ] **Task 10: Hardware verification (BLE).** Pair the mouse over Bluetooth and repeat H1–H10. Note whether macOS asks for Input Monitoring (S1).
