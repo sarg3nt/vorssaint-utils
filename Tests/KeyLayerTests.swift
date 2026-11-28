@@ -460,6 +460,7 @@ enum KeyLayerSupportTests {
         suite.run("key layers: hid mapping table") { mapping(suite) }
         suite.run("key layers: presets") { presets(suite) }
         suite.run("key layers: keyboard geometry") { geometry(suite) }
+        suite.run("key layers: app pauses") { appPauses(suite) }
     }
 
     private static func report(_ tables: [[SuperKeyMapping]]) -> String {
@@ -521,6 +522,23 @@ enum KeyLayerSupportTests {
         let owned = [ours, superKey]
         suite.expect(KeyLayerHIDMappingSupport.decodeOwned(KeyLayerHIDMappingSupport.encodeOwned(owned)) == owned,
                      "owned entries round trip through defaults")
+    }
+
+    private static func appPauses(_ suite: TestSuite) {
+        let list = ["com.microsoft.rdc.macos", "org.deskflow.deskflow"]
+        let open: Set = ["org.deskflow.deskflow"]
+        suite.expect(KeyLayerAppPause.reason(exceptions: list, whileOpen: open, frontmost: ["com.microsoft.rdc.macos"],
+                                             running: [["com.microsoft.rdc.macos"]]) == .inFront,
+                     "a remote desktop app in front pauses layers")
+        suite.expect(KeyLayerAppPause.reason(exceptions: list, whileOpen: open, frontmost: ["com.apple.Safari"],
+                                             running: [["com.microsoft.rdc.macos"], ["com.apple.Safari"]]) == nil,
+                     "the same app in the background does not")
+        suite.expect(KeyLayerAppPause.reason(exceptions: list, whileOpen: open, frontmost: ["com.apple.Safari"],
+                                             running: [["org.deskflow.deskflow"], ["com.apple.Safari"]]) == .open,
+                     "a keyboard-sharing app set to while open pauses from the background")
+        suite.expect(KeyLayerAppPause.reason(exceptions: [], whileOpen: open, frontmost: ["org.deskflow.deskflow"],
+                                             running: [["org.deskflow.deskflow"]]) == nil,
+                     "a while-open mark for an app no longer listed does nothing")
     }
 
     private static func presets(_ suite: TestSuite) {

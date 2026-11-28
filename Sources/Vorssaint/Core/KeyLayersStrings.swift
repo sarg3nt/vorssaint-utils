@@ -78,6 +78,12 @@ struct KeyLayersStrings {
     let combineCaption: String
     let unsetModifiersLabel: String
     let unsetModifiersCaption: String
+    let exceptionsCaption: String
+    let whenInFront: String
+    let whenOpen: String
+    let helpInFront: String
+    let helpOpen: String
+    let pausedInFront: String
 }
 
 extension FeatureStrings {
@@ -171,7 +177,13 @@ extension KeyLayersStrings {
         combineButton: "Use it for both",
         combineCaption: "Both buttons turn the Super Key off. “Use it for both” also has this layer add the Super Key’s modifiers to every key the layer leaves normal, so one key gives you the layer and the Super Key.",
         unsetModifiersLabel: "Other keys add",
-        unsetModifiersCaption: "While the layer is on, keys it leaves normal also get these modifiers, so the layer key doubles as a Super Key."
+        unsetModifiersCaption: "While the layer is on, keys it leaves normal also get these modifiers, so the layer key doubles as a Super Key.",
+        exceptionsCaption: "Layers pause for these apps so their keys arrive untouched. Choose “While in front” for remote desktop and virtual machine apps, such as Windows App, Screen Sharing, Jump Desktop, Parallels, VMware Fusion and UTM, and for games that use Caps Lock. Choose “While open” for keyboard-sharing apps, such as Deskflow, Barrier, Input Leap and Synergy, which send your keys to another computer even from the background.",
+        whenInFront: "While in front",
+        whenOpen: "While open",
+        helpInFront: "Layers pause only while this app is the one you are using. For remote desktop, virtual machines and games.",
+        helpOpen: "Layers pause the whole time this app is running, even in the background. For keyboard-sharing apps like Deskflow or Barrier.",
+        pausedInFront: "Paused while a selected app is in front"
     )
 
     static let ptBR = KeyLayersStrings(
@@ -242,7 +254,13 @@ extension KeyLayersStrings {
         combineButton: "Usar para ambos",
         combineCaption: "Os dois botões desligam a tecla super. “Usar para ambos” também faz esta camada adicionar os modificadores da tecla super a todas as teclas que a camada deixa normais, assim uma só tecla oferece a camada e a tecla super.",
         unsetModifiersLabel: "Outras teclas adicionam",
-        unsetModifiersCaption: "Enquanto a camada estiver ativa, as teclas que ela deixa normais também recebem estes modificadores, assim a tecla de camada funciona também como tecla super."
+        unsetModifiersCaption: "Enquanto a camada estiver ativa, as teclas que ela deixa normais também recebem estes modificadores, assim a tecla de camada funciona também como tecla super.",
+        exceptionsCaption: "As camadas ficam pausadas nestes apps para que as teclas cheguem intactas. Escolha “Em primeiro plano” para apps de área de trabalho remota e de máquina virtual, como Windows App, Compartilhamento de Tela, Jump Desktop, Parallels, VMware Fusion e UTM, e para jogos que usam o Caps Lock. Escolha “Enquanto aberto” para apps de compartilhamento de teclado, como Deskflow, Barrier, Input Leap e Synergy, que enviam suas teclas para outro computador mesmo em segundo plano.",
+        whenInFront: "Em primeiro plano",
+        whenOpen: "Enquanto aberto",
+        helpInFront: "As camadas ficam pausadas só enquanto este app é o que você está usando. Para área de trabalho remota, máquinas virtuais e jogos.",
+        helpOpen: "As camadas ficam pausadas o tempo todo em que este app está aberto, mesmo em segundo plano. Para apps de compartilhamento de teclado como Deskflow ou Barrier.",
+        pausedInFront: "Pausadas enquanto um app selecionado está em primeiro plano"
     )
 
     static let tr = KeyLayersStrings(
@@ -313,7 +331,13 @@ extension KeyLayersStrings {
         combineButton: "İkisi için de kullan",
         combineCaption: "İki düğme de süper tuşu kapatır. “İkisi için de kullan” ayrıca bu katmanın, normal bıraktığı her tuşa süper tuşun değiştiricilerini eklemesini sağlar; böylece tek bir tuş hem katmanı hem süper tuşu verir.",
         unsetModifiersLabel: "Diğer tuşlara eklenir",
-        unsetModifiersCaption: "Katman açıkken normal bıraktığı tuşlar da bu değiştiricileri alır; böylece katman tuşu aynı zamanda süper tuş olarak çalışır."
+        unsetModifiersCaption: "Katman açıkken normal bıraktığı tuşlar da bu değiştiricileri alır; böylece katman tuşu aynı zamanda süper tuş olarak çalışır.",
+        exceptionsCaption: "Bu uygulamaların tuşları dokunulmadan ulaşsın diye katmanlar bu uygulamalarda duraklatılır. Windows App, Ekran Paylaşma, Jump Desktop, Parallels, VMware Fusion ve UTM gibi uzak masaüstü ve sanal makine uygulamaları ile Caps Lock kullanan oyunlar için “Öndeyken” seçeneğini seçin. Tuşlarınızı arka plandayken bile başka bir bilgisayara gönderen Deskflow, Barrier, Input Leap ve Synergy gibi klavye paylaşım uygulamaları için “Açıkken” seçeneğini seçin.",
+        whenInFront: "Öndeyken",
+        whenOpen: "Açıkken",
+        helpInFront: "Katmanlar yalnızca kullandığınız uygulama bu olduğunda duraklatılır. Uzak masaüstü, sanal makineler ve oyunlar için.",
+        helpOpen: "Katmanlar bu uygulama çalıştığı sürece, arka planda bile duraklatılır. Deskflow veya Barrier gibi klavye paylaşım uygulamaları için.",
+        pausedInFront: "Seçili bir uygulama öndeyken duraklatıldı"
     )
 
     static let ru = KeyLayersStrings(
@@ -384,7 +408,13 @@ extension KeyLayersStrings {
         combineButton: "Использовать для обоих",
         combineCaption: "Обе кнопки выключают суперклавишу. «Использовать для обоих» также заставляет этот слой добавлять модификаторы суперклавиши ко всем клавишам, которые слой оставляет обычными, — так одна клавиша даёт и слой, и суперклавишу.",
         unsetModifiersLabel: "Другие клавиши добавляют",
-        unsetModifiersCaption: "Пока слой включён, клавиши, которые он оставляет обычными, тоже получают эти модификаторы, так что клавиша слоя заодно служит суперклавишей."
+        unsetModifiersCaption: "Пока слой включён, клавиши, которые он оставляет обычными, тоже получают эти модификаторы, так что клавиша слоя заодно служит суперклавишей.",
+        exceptionsCaption: "Для этих программ слои приостанавливаются, чтобы их клавиши доходили без изменений. Выберите «На переднем плане» для программ удалённого рабочего стола и виртуальных машин, таких как Windows App, Общий экран, Jump Desktop, Parallels, VMware Fusion и UTM, а также для игр, использующих Caps Lock. Выберите «Пока открыта» для программ общего доступа к клавиатуре, таких как Deskflow, Barrier, Input Leap и Synergy, которые отправляют ваши нажатия на другой компьютер даже из фона.",
+        whenInFront: "На переднем плане",
+        whenOpen: "Пока открыта",
+        helpInFront: "Слои приостанавливаются, только пока вы работаете именно в этой программе. Для удалённого рабочего стола, виртуальных машин и игр.",
+        helpOpen: "Слои приостановлены всё время, пока эта программа запущена, даже в фоне. Для программ общего доступа к клавиатуре, таких как Deskflow или Barrier.",
+        pausedInFront: "Приостановлено, пока выбранное приложение на переднем плане"
     )
 
     static let es = KeyLayersStrings(
@@ -455,7 +485,13 @@ extension KeyLayersStrings {
         combineButton: "Usarla para ambas",
         combineCaption: "Ambos botones desactivan la tecla súper. «Usarla para ambas» además hace que esta capa añada los modificadores de la tecla súper a todas las teclas que la capa deja normales, así una sola tecla te da la capa y la tecla súper.",
         unsetModifiersLabel: "Otras teclas añaden",
-        unsetModifiersCaption: "Mientras la capa está activa, las teclas que deja normales también reciben estos modificadores, así la tecla de capa funciona también como tecla súper."
+        unsetModifiersCaption: "Mientras la capa está activa, las teclas que deja normales también reciben estos modificadores, así la tecla de capa funciona también como tecla súper.",
+        exceptionsCaption: "Las capas se pausan en estas apps para que sus teclas lleguen intactas. Elige «En primer plano» para apps de escritorio remoto y de máquinas virtuales, como Windows App, Compartir pantalla, Jump Desktop, Parallels, VMware Fusion y UTM, y para juegos que usan Bloq Mayús. Elige «Mientras esté abierta» para apps que comparten el teclado, como Deskflow, Barrier, Input Leap y Synergy, que envían tus pulsaciones a otro ordenador incluso en segundo plano.",
+        whenInFront: "En primer plano",
+        whenOpen: "Mientras esté abierta",
+        helpInFront: "Las capas se pausan solo mientras uses esta app. Para escritorio remoto, máquinas virtuales y juegos.",
+        helpOpen: "Las capas se pausan todo el tiempo que esta app esté abierta, incluso en segundo plano. Para apps que comparten el teclado, como Deskflow o Barrier.",
+        pausedInFront: "En pausa mientras una app seleccionada esté en primer plano"
     )
 
     static let sk = KeyLayersStrings(
@@ -526,7 +562,13 @@ extension KeyLayersStrings {
         combineButton: "Použiť pre oboje",
         combineCaption: "Obe tlačidlá vypnú super kláves. „Použiť pre oboje“ navyše zariadi, že táto vrstva pridá modifikátory super klávesu ku každému klávesu, ktorý ponechá bežný, takže jeden kláves vám dá vrstvu aj super kláves.",
         unsetModifiersLabel: "Ostatné klávesy pridajú",
-        unsetModifiersCaption: "Kým je vrstva zapnutá, klávesy, ktoré ponechá bežné, dostanú aj tieto modifikátory, takže kláves vrstvy slúži zároveň ako super kláves."
+        unsetModifiersCaption: "Kým je vrstva zapnutá, klávesy, ktoré ponechá bežné, dostanú aj tieto modifikátory, takže kláves vrstvy slúži zároveň ako super kláves.",
+        exceptionsCaption: "Pre tieto aplikácie sa vrstvy pozastavia, aby ich klávesy prichádzali nezmenené. Pre aplikácie vzdialenej plochy a virtuálnych počítačov, ako sú Windows App, Zdieľanie obrazovky, Jump Desktop, Parallels, VMware Fusion a UTM, a pre hry, ktoré používajú Caps Lock, vyberte „Keď je v popredí“. Pre aplikácie na zdieľanie klávesnice, ako sú Deskflow, Barrier, Input Leap a Synergy, ktoré posielajú vaše klávesy do iného počítača aj z pozadia, vyberte „Keď je otvorená“.",
+        whenInFront: "Keď je v popredí",
+        whenOpen: "Keď je otvorená",
+        helpInFront: "Vrstvy sa pozastavia, len kým používate práve túto aplikáciu. Pre vzdialenú plochu, virtuálne počítače a hry.",
+        helpOpen: "Vrstvy sú pozastavené po celý čas, kým je táto aplikácia spustená, aj na pozadí. Pre aplikácie na zdieľanie klávesnice, ako Deskflow alebo Barrier.",
+        pausedInFront: "Pozastavené, kým je vybraná aplikácia v popredí"
     )
 
     static let de = KeyLayersStrings(
@@ -597,7 +639,13 @@ extension KeyLayersStrings {
         combineButton: "Für beides verwenden",
         combineCaption: "Beide Schaltflächen schalten die Supertaste aus. „Für beides verwenden“ lässt diese Ebene außerdem die Sondertasten der Supertaste zu jeder Taste hinzufügen, die die Ebene normal lässt, sodass dir eine Taste die Ebene und die Supertaste gibt.",
         unsetModifiersLabel: "Andere Tasten erhalten",
-        unsetModifiersCaption: "Solange die Ebene aktiv ist, erhalten Tasten, die sie normal lässt, auch diese Sondertasten, sodass die Ebenentaste zugleich als Supertaste dient."
+        unsetModifiersCaption: "Solange die Ebene aktiv ist, erhalten Tasten, die sie normal lässt, auch diese Sondertasten, sodass die Ebenentaste zugleich als Supertaste dient.",
+        exceptionsCaption: "Für diese Apps pausieren Ebenen, damit ihre Tasten unverändert ankommen. Wähle „Im Vordergrund“ für Remote-Desktop- und VM-Apps wie Windows App, Bildschirmfreigabe, Jump Desktop, Parallels, VMware Fusion und UTM sowie für Spiele, die die Feststelltaste nutzen. Wähle „Solange geöffnet“ für Apps zum Teilen der Tastatur wie Deskflow, Barrier, Input Leap und Synergy, die deine Tasten auch aus dem Hintergrund an einen anderen Computer senden.",
+        whenInFront: "Im Vordergrund",
+        whenOpen: "Solange geöffnet",
+        helpInFront: "Ebenen pausieren nur, während du diese App verwendest. Für Remote-Desktop, virtuelle Maschinen und Spiele.",
+        helpOpen: "Ebenen pausieren, solange diese App läuft, auch im Hintergrund. Für Apps zum Teilen der Tastatur wie Deskflow oder Barrier.",
+        pausedInFront: "Pausiert, solange eine ausgewählte App im Vordergrund ist"
     )
 
     static let fr = KeyLayersStrings(
@@ -668,7 +716,13 @@ extension KeyLayersStrings {
         combineButton: "L’utiliser pour les deux",
         combineCaption: "Les deux boutons désactivent la touche Super. «\u{00A0}L’utiliser pour les deux\u{00A0}» fait aussi en sorte que cette couche ajoute les modificateurs de la touche Super à chaque touche qu’elle laisse normale, si bien qu’une seule touche vous donne à la fois la couche et la touche Super.",
         unsetModifiersLabel: "Les autres touches ajoutent",
-        unsetModifiersCaption: "Tant que la couche est active, les touches qu’elle laisse normales reçoivent aussi ces modificateurs, si bien que la touche de couche sert aussi de touche Super."
+        unsetModifiersCaption: "Tant que la couche est active, les touches qu’elle laisse normales reçoivent aussi ces modificateurs, si bien que la touche de couche sert aussi de touche Super.",
+        exceptionsCaption: "Les couches sont en pause pour ces apps afin que leurs touches arrivent intactes. Choisissez «\u{00A0}Au premier plan\u{00A0}» pour les apps de bureau à distance et de machine virtuelle, comme Windows App, Partage d’écran, Jump Desktop, Parallels, VMware Fusion et UTM, ainsi que pour les jeux qui utilisent la touche Verr. Maj. Choisissez «\u{00A0}Tant qu’ouverte\u{00A0}» pour les apps de partage de clavier, comme Deskflow, Barrier, Input Leap et Synergy, qui envoient vos frappes à un autre ordinateur même en arrière-plan.",
+        whenInFront: "Au premier plan",
+        whenOpen: "Tant qu’ouverte",
+        helpInFront: "Les couches sont en pause uniquement lorsque vous utilisez cette app. Pour le bureau à distance, les machines virtuelles et les jeux.",
+        helpOpen: "Les couches sont en pause tant que cette app est ouverte, même en arrière-plan. Pour les apps de partage de clavier comme Deskflow ou Barrier.",
+        pausedInFront: "En pause tant qu’une app sélectionnée est au premier plan"
     )
 
     static let it = KeyLayersStrings(
@@ -739,7 +793,13 @@ extension KeyLayersStrings {
         combineButton: "Usalo per entrambi",
         combineCaption: "Entrambi i pulsanti disattivano il tasto Super. «Usalo per entrambi» fa anche aggiungere a questo livello i modificatori del tasto Super a ogni tasto che il livello lascia normale, così un solo tasto ti dà il livello e il tasto Super.",
         unsetModifiersLabel: "Gli altri tasti aggiungono",
-        unsetModifiersCaption: "Mentre il livello è attivo, anche i tasti che lascia normali ricevono questi modificatori, così il tasto livello fa anche da tasto Super."
+        unsetModifiersCaption: "Mentre il livello è attivo, anche i tasti che lascia normali ricevono questi modificatori, così il tasto livello fa anche da tasto Super.",
+        exceptionsCaption: "I livelli sono in pausa per queste app, così i loro tasti arrivano intatti. Scegli «In primo piano» per le app di desktop remoto e macchine virtuali, come Windows App, Condivisione schermo, Jump Desktop, Parallels, VMware Fusion e UTM, e per i giochi che usano Blocco Maiuscole. Scegli «Finché aperta» per le app di condivisione della tastiera, come Deskflow, Barrier, Input Leap e Synergy, che inviano i tuoi tasti a un altro computer anche in background.",
+        whenInFront: "In primo piano",
+        whenOpen: "Finché aperta",
+        helpInFront: "I livelli sono in pausa solo mentre stai usando questa app. Per desktop remoto, macchine virtuali e giochi.",
+        helpOpen: "I livelli sono in pausa per tutto il tempo in cui questa app è in esecuzione, anche in background. Per le app di condivisione della tastiera come Deskflow o Barrier.",
+        pausedInFront: "In pausa mentre un’app selezionata è in primo piano"
     )
 
     static let ja = KeyLayersStrings(
@@ -810,7 +870,13 @@ extension KeyLayersStrings {
         combineButton: "両方に使う",
         combineCaption: "どちらのボタンもスーパーキーをオフにします。「両方に使う」では、このレイヤーで通常のままのすべてのキーにスーパーキーの修飾キーも追加されるため、1つのキーでレイヤーとスーパーキーの両方を使えます。",
         unsetModifiersLabel: "ほかのキーに追加",
-        unsetModifiersCaption: "レイヤーがオンの間、レイヤーで通常のままのキーにもこれらの修飾キーが加わるため、レイヤーキーをスーパーキーとしても使えます。"
+        unsetModifiersCaption: "レイヤーがオンの間、レイヤーで通常のままのキーにもこれらの修飾キーが加わるため、レイヤーキーをスーパーキーとしても使えます。",
+        exceptionsCaption: "これらのアプリではレイヤーが一時停止し、キーがそのまま届きます。Windows App、画面共有、Jump Desktop、Parallels、VMware Fusion、UTMなどのリモートデスクトップや仮想マシンのアプリ、およびCaps Lockを使うゲームには「最前面にある間」を選びます。Deskflow、Barrier、Input Leap、Synergyなど、バックグラウンドからでもキー入力を別のコンピュータに送るキーボード共有アプリには「開いている間」を選びます。",
+        whenInFront: "最前面にある間",
+        whenOpen: "開いている間",
+        helpInFront: "このアプリを使用している間だけレイヤーが一時停止します。リモートデスクトップ、仮想マシン、ゲーム向けです。",
+        helpOpen: "このアプリの実行中は、バックグラウンドでもずっとレイヤーが一時停止します。DeskflowやBarrierなどのキーボード共有アプリ向けです。",
+        pausedInFront: "選択したAppが最前面にある間は一時停止中"
     )
 
     static let ko = KeyLayersStrings(
@@ -881,7 +947,13 @@ extension KeyLayersStrings {
         combineButton: "둘 다에 사용",
         combineCaption: "두 버튼 모두 슈퍼 키를 끕니다. ‘둘 다에 사용’은 이 레이어가 원래 키로 두는 모든 키에 슈퍼 키의 조합 키도 추가하므로, 키 하나로 레이어와 슈퍼 키를 모두 쓸 수 있습니다.",
         unsetModifiersLabel: "다른 키에 추가",
-        unsetModifiersCaption: "레이어가 켜져 있는 동안 레이어가 원래 키로 두는 키에도 이 조합 키가 추가되므로, 레이어 키를 슈퍼 키로도 쓸 수 있습니다."
+        unsetModifiersCaption: "레이어가 켜져 있는 동안 레이어가 원래 키로 두는 키에도 이 조합 키가 추가되므로, 레이어 키를 슈퍼 키로도 쓸 수 있습니다.",
+        exceptionsCaption: "이 앱에서는 레이어가 일시 정지되어 키가 그대로 전달됩니다. Windows App, 화면 공유, Jump Desktop, Parallels, VMware Fusion, UTM 같은 원격 데스크톱 및 가상 머신 앱과 Caps Lock을 사용하는 게임에는 ‘앞에 있는 동안’을 선택하세요. Deskflow, Barrier, Input Leap, Synergy처럼 백그라운드에서도 키 입력을 다른 컴퓨터로 보내는 키보드 공유 앱에는 ‘열려 있는 동안’을 선택하세요.",
+        whenInFront: "앞에 있는 동안",
+        whenOpen: "열려 있는 동안",
+        helpInFront: "이 앱을 사용하고 있는 동안에만 레이어가 일시 정지됩니다. 원격 데스크톱, 가상 머신, 게임용입니다.",
+        helpOpen: "이 앱이 실행되는 동안에는 백그라운드에서도 계속 레이어가 일시 정지됩니다. Deskflow나 Barrier 같은 키보드 공유 앱용입니다.",
+        pausedInFront: "선택한 앱이 앞에 있는 동안 일시 정지됨"
     )
 
     static let zhHans = KeyLayersStrings(
@@ -952,7 +1024,13 @@ extension KeyLayersStrings {
         combineButton: "两者都用",
         combineCaption: "两个按钮都会关闭超级键。“两者都用”还会让此层为所有保留原本按键的键加上超级键的修饰键，这样一个键就能同时提供层和超级键。",
         unsetModifiersLabel: "其他按键加上",
-        unsetModifiersCaption: "此层开启时，保留原本按键的键也会加上这些修饰键，因此层键同时可当作超级键。"
+        unsetModifiersCaption: "此层开启时，保留原本按键的键也会加上这些修饰键，因此层键同时可当作超级键。",
+        exceptionsCaption: "在这些 App 中层会暂停，让它们的按键原样送达。对于远程桌面和虚拟机 App，例如 Windows App、屏幕共享、Jump Desktop、Parallels、VMware Fusion 和 UTM，以及使用大写锁定的游戏，请选择“位于最前面时”。对于键盘共享 App，例如 Deskflow、Barrier、Input Leap 和 Synergy，它们即使在后台也会把你的按键发送到另一台电脑，请选择“打开时”。",
+        whenInFront: "位于最前面时",
+        whenOpen: "打开时",
+        helpInFront: "仅当你正在使用此 App 时，层才会暂停。适用于远程桌面、虚拟机和游戏。",
+        helpOpen: "只要此 App 在运行，即使在后台，层也会一直暂停。适用于 Deskflow 或 Barrier 等键盘共享 App。",
+        pausedInFront: "所选 App 位于最前面期间已暂停"
     )
 
     static let zhTW = KeyLayersStrings(
@@ -1023,7 +1101,13 @@ extension KeyLayersStrings {
         combineButton: "兩者都用",
         combineCaption: "兩個按鈕都會關閉超級鍵。「兩者都用」還會讓此層為所有保留原本按鍵的鍵加上超級鍵的修飾鍵，這樣一個鍵就能同時提供層與超級鍵。",
         unsetModifiersLabel: "其他按鍵加上",
-        unsetModifiersCaption: "此層開啟時，保留原本按鍵的鍵也會加上這些修飾鍵，因此層鍵同時可當作超級鍵。"
+        unsetModifiersCaption: "此層開啟時，保留原本按鍵的鍵也會加上這些修飾鍵，因此層鍵同時可當作超級鍵。",
+        exceptionsCaption: "在這些 App 中層會暫停，讓它們的按鍵原樣送達。對於遠端桌面和虛擬機器 App，例如 Windows App、螢幕共享、Jump Desktop、Parallels、VMware Fusion 和 UTM，以及使用大寫鎖定的遊戲，請選擇「位於最前方時」。對於鍵盤共享 App，例如 Deskflow、Barrier、Input Leap 和 Synergy，它們即使在背景也會把你的按鍵傳送到另一台電腦，請選擇「開啟時」。",
+        whenInFront: "位於最前方時",
+        whenOpen: "開啟時",
+        helpInFront: "僅當你正在使用此 App 時，層才會暫停。適用於遠端桌面、虛擬機器和遊戲。",
+        helpOpen: "只要此 App 在執行，即使在背景，層也會一直暫停。適用於 Deskflow 或 Barrier 等鍵盤共享 App。",
+        pausedInFront: "所選 App 位於最前方期間已暫停"
     )
 
     static let zhHK = KeyLayersStrings(
@@ -1094,7 +1178,13 @@ extension KeyLayersStrings {
         combineButton: "兩樣都用",
         combineCaption: "兩個按鈕都會熄咗超級鍵。「兩樣都用」仲會令呢層幫所有保留原本按鍵嘅鍵加上超級鍵嘅修飾鍵，咁一個鍵就同時有層同超級鍵。",
         unsetModifiersLabel: "其他按鍵加上",
-        unsetModifiersCaption: "呢層開咗嘅時候，保留原本按鍵嘅鍵都會加上呢啲修飾鍵，所以層鍵同時可以當超級鍵用。"
+        unsetModifiersCaption: "呢層開咗嘅時候，保留原本按鍵嘅鍵都會加上呢啲修飾鍵，所以層鍵同時可以當超級鍵用。",
+        exceptionsCaption: "層會喺呢啲 App 暫停，等佢哋嘅按鍵原封不動送到。遠端桌面同虛擬機器 App，例如 Windows App、螢幕共享、Jump Desktop、Parallels、VMware Fusion 同 UTM，仲有用大寫鎖定嘅遊戲，請揀「喺最前面嘅時候」。鍵盤共享 App，例如 Deskflow、Barrier、Input Leap 同 Synergy，佢哋喺背景都會將你嘅按鍵傳去另一部電腦，請揀「開住嘅時候」。",
+        whenInFront: "喺最前面嘅時候",
+        whenOpen: "開住嘅時候",
+        helpInFront: "只有喺你用緊呢個 App 嘅時候，層先會暫停。適用於遠端桌面、虛擬機器同遊戲。",
+        helpOpen: "只要呢個 App 運行緊，就算喺背景，層都會一直暫停。適用於 Deskflow 或 Barrier 等鍵盤共享 App。",
+        pausedInFront: "所選 App 喺最前面期間已暫停"
     )
 
     static let uk = KeyLayersStrings(
@@ -1165,6 +1255,12 @@ extension KeyLayersStrings {
         combineButton: "Використати для обох",
         combineCaption: "Обидві кнопки вимикають супер-клавішу. «Використати для обох» також змушує цей шар додавати модифікатори супер-клавіші до всіх клавіш, які шар залишає звичайними, — так одна клавіша дає і шар, і супер-клавішу.",
         unsetModifiersLabel: "Інші клавіші додають",
-        unsetModifiersCaption: "Поки шар увімкнено, клавіші, які він залишає звичайними, теж отримують ці модифікатори, тож клавіша шару водночас слугує супер-клавішею."
+        unsetModifiersCaption: "Поки шар увімкнено, клавіші, які він залишає звичайними, теж отримують ці модифікатори, тож клавіша шару водночас слугує супер-клавішею.",
+        exceptionsCaption: "Для цих програм шари призупиняються, щоб їхні клавіші надходили без змін. Виберіть «На передньому плані» для програм віддаленого робочого столу й віртуальних машин, як-от Windows App, Спільний екран, Jump Desktop, Parallels, VMware Fusion і UTM, а також для ігор, що використовують Caps Lock. Виберіть «Поки відкрита» для програм спільного використання клавіатури, як-от Deskflow, Barrier, Input Leap і Synergy, які надсилають ваші натискання на інший комп’ютер навіть у фоні.",
+        whenInFront: "На передньому плані",
+        whenOpen: "Поки відкрита",
+        helpInFront: "Шари призупиняються, лише поки ви працюєте саме в цій програмі. Для віддаленого робочого столу, віртуальних машин та ігор.",
+        helpOpen: "Шари призупинено весь час, поки ця програма запущена, навіть у фоні. Для програм спільного використання клавіатури, як-от Deskflow або Barrier.",
+        pausedInFront: "Призупинено, поки вибрана програма на передньому плані"
     )
 }

@@ -69,7 +69,7 @@ struct KeyLayersSettings: View {
             if enabled {
                 // Its own always-open section, laid out like Quit on close's.
                 Section(l10n.s.autoQuitExceptionsTitle) {
-                    MouseExceptionsList(scope: .keyLayers, collapsible: false)
+                    exceptionsList
                 }
             }
         }
@@ -107,6 +107,53 @@ struct KeyLayersSettings: View {
         configuration.layers.firstIndex { $0.id == selectedLayerID } ?? (configuration.layers.isEmpty ? nil : 0)
     }
 
+    // MARK: - Exceptions
+
+    @ObservedObject private var exceptions = MouseAppExceptions.shared
+    @AppStorage(DefaultsKey.keyLayersExceptionsWhileOpen) private var whileOpenStorage = ""
+
+    /// Laid out like Quit on close's list. Each app chooses when it pauses
+    /// layers; the caption says which kind of app wants which.
+    private var exceptionsList: some View {
+        let strings = FeatureStrings.mouseExceptions(l10n.language)
+        return AppBundleList(title: l10n.s.autoQuitExceptionsTitle,
+                             caption: text.exceptionsCaption,
+                             addTitle: strings.addButton,
+                             removeLabel: strings.removeButton,
+                             bundleIDs: exceptions.list(.keyLayers),
+                             reachesEveryApp: true,
+                             acceptsExecutables: true,
+                             onAdd: { exceptions.add($0, to: .keyLayers) },
+                             onRemove: { id in
+                                 exceptions.remove(id, from: .keyLayers)
+                                 setWhileOpen(false, for: id)
+                             },
+                             collapsible: false) { id in
+            Picker("", selection: Binding(
+                get: { whileOpen.contains(id) },
+                set: { setWhileOpen($0, for: id) }
+            )) {
+                Text(text.whenInFront).tag(false)
+                Text(text.whenOpen).tag(true)
+            }
+            .labelsHidden()
+            .fixedSize()
+            .help(whileOpen.contains(id) ? text.helpOpen : text.helpInFront)
+        }
+    }
+
+    private var whileOpen: Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: DefaultsKey.keyLayersExceptionsWhileOpen) ?? [])
+    }
+
+    private func setWhileOpen(_ on: Bool, for id: String) {
+        var set = whileOpen
+        if on { set.insert(id) } else { set.remove(id) }
+        UserDefaults.standard.set(set.sorted(), forKey: DefaultsKey.keyLayersExceptionsWhileOpen)
+        whileOpenStorage = set.sorted().joined(separator: ",")  // redraws the rows
+        KeyLayersService.shared.syncWithPreferences()
+    }
+
     // MARK: - Status
 
     @ViewBuilder
@@ -123,8 +170,9 @@ struct KeyLayersSettings: View {
             warning(text.statusInconsistent)
         case .systemRefused:
             warning(text.statusSystemRefused)
-        case .pausedForApplication:
-            Label(FeatureStrings.mouseExceptions(l10n.language).pausedKeyLayers, systemImage: "pause.circle")
+        case .pausedForApplication(let reason):
+            Label(reason == .inFront ? text.pausedInFront : FeatureStrings.mouseExceptions(l10n.language).pausedKeyLayers,
+                  systemImage: "pause.circle")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .off, .running:

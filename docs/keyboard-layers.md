@@ -16,12 +16,12 @@ A new setup starts with one empty layer on Caps Lock, which only applies to the 
 
 The page draws your Mac's own keyboard (US, European or Japanese layout) with the selected layer's keys on it, one tab per layer. Keys show what they type in your current input source, so a French or Dvorak keyboard shows its own letters. Switching input sources changes the labels, never the layer: layers belong to physical keys.
 
-| On the drawing    | Meaning                                                         |
-| ----------------- | --------------------------------------------------------------- |
-| ▽ over the legend | **Normal**: the key types what it always types (the default)    |
-| Empty key         | **Blank**: the key does nothing while the layer is on           |
-| Coloured legend   | **Assigned**: the key sends what is shown                       |
-| Filled key        | The layer key itself                                            |
+| On the drawing    | Meaning                                                      |
+| ----------------- | ------------------------------------------------------------ |
+| ▽ over the legend | **Normal**: the key types what it always types (the default) |
+| Empty key         | **Blank**: the key does nothing while the layer is on        |
+| Coloured legend   | **Assigned**: the key sends what is shown                    |
+| Filled key        | The layer key itself                                         |
 
 Click a key to change it. Press the key or shortcut it should send, or pick one from the list of keys a laptop doesn't have, such as Home, End and the page keys. You can add modifiers, and set the key back to **Normal** or **Blank**.
 
@@ -43,9 +43,16 @@ Each layer has its own settings:
 - **Tapped on its own.** What a quick tap of the layer key sends: nothing (the default), Escape, Return, Tab, Delete or Space. With Caps Lock as the layer key, Shift + Caps Lock still turns real Caps Lock on and off.
 - **Other keys add.** Modifiers added to every key the layer leaves normal while the layer is on. Turn on ⌃⌥⇧⌘ and the layer key doubles as a "Hyper" key: J is still Left Arrow, but T becomes ⌃⌥⇧⌘T.
 
-## Apps to leave alone
+## Exceptions
 
-Add apps to the list at the bottom of the page and layers pause while any of them is open, even in the background. Every key then works normally. This is for games that bind Caps Lock or the right-hand modifiers, and for remote desktop and virtual machine apps that should get your keys untouched. It works like the Super Key's list. The page shows when layers are paused for an app.
+Add apps to the **Exceptions** list at the bottom of the page so their keys arrive untouched. Each app has its own setting for when layers pause:
+
+| Setting                      | Layers pause                                        | Use it for                                                                                                                                                                         |
+| ---------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **While in front** (default) | Only while you're using that app                    | Remote desktop and virtual machine apps (Windows App, Screen Sharing, Jump Desktop, Parallels, VMware Fusion, UTM), and games that bind Caps Lock or the right-hand modifiers      |
+| **While open**               | The whole time the app runs, even in the background | Keyboard-sharing apps (Deskflow, Barrier, Input Leap, Synergy). They send your keys to another computer while some other Mac app is in front, so "in front" would never catch them |
+
+While layers are paused, Caps Lock and the other layer keys are their normal selves. Switching to or from a "While in front" app takes a fraction of a second. A layer key held across that switch is let go. The page shows when layers are paused and why. Hover over an app's setting for a reminder of what it does.
 
 ## Sharing a key with the Super Key
 

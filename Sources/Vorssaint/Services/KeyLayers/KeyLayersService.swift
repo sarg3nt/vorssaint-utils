@@ -14,8 +14,8 @@ enum KeyLayersStatus: Equatable {
     case off
     case running
     case needsAccessibility
-    /// An app on the feature's "apps to leave alone" list is open.
-    case pausedForApplication
+    /// An app on the feature's exception list is in front, or open.
+    case pausedForApplication(KeyLayerAppPause.Reason)
     case waitingForKeyboard
     /// Another mapping (the Super Key, or one made elsewhere) already owns these
     /// layer keys, by key code.
@@ -82,7 +82,9 @@ final class KeyLayersService: ObservableObject {
     private var mappingPendingTap = false
     private var wakeObserver: NSObjectProtocol?
     private var keyboardRetry: DispatchWorkItem?
-    private var exceptionObservation: AnyCancellable?
+    private var appObservers: [NSObjectProtocol] = []
+    private var listObservation: AnyCancellable?
+    private var lastPauseReason: KeyLayerAppPause.Reason?
 
     /// Writes happen off main, in order. `mappingGuard` is touched only there.
     private let mappingQueue = DispatchQueue(label: "com.vorssaint.utils.key-layers-mapping")
@@ -125,10 +127,10 @@ final class KeyLayersService: ObservableObject {
         superKeyConflicts = conflicts
         // Paused for an app only after the conflicts are known: they describe
         // the configuration, so the page shows them whether or not layers run.
-        if syncExceptionMonitoring(enabled: true) {
+        if let reason = syncExceptionMonitoring(enabled: true) {
             stop()
             superKeyConflictKeys = conflicts
-            status = .pausedForApplication
+            status = .pausedForApplication(reason)
             return
         }
         if superKeyConflictKeys != conflicts { superKeyConflictKeys = conflicts }
@@ -227,26 +229,62 @@ final class KeyLayersService: ObservableObject {
         KeyLayerHUD.shared.update()
     }
 
-    /// Keeps the app-exception list watched while the feature is on, and
-    /// answers whether one of its apps is open now. Tracking outlives a pause,
-    /// so the last of those apps quitting brings layers back.
+    /// Watches app switches, launches and quits while the feature is on,
+    /// and answers whether an app on the exception list pauses layers now.
+    /// Watching outlives a pause, so leaving or quitting that app resumes.
     @discardableResult
-    private func syncExceptionMonitoring(enabled: Bool) -> Bool {
-        let exceptions = MouseAppExceptions.shared
-        if enabled {
-            if exceptionObservation == nil {
-                exceptionObservation = exceptions.$runningScopes
-                    .map { $0.contains(.keyLayers) }
-                    .removeDuplicates()
-                    .dropFirst()
-                    .receive(on: DispatchQueue.main)
-                    .sink { [weak self] _ in self?.syncWithPreferences() }
-            }
-        } else {
-            exceptionObservation = nil
+    private func syncExceptionMonitoring(enabled: Bool) -> KeyLayerAppPause.Reason? {
+        let exceptions = MouseAppExceptions.shared.list(.keyLayers)
+        guard enabled, !exceptions.isEmpty else {
+            appObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+            appObservers = []
+            listObservation = enabled ? listObservation ?? observeList() : nil
+            lastPauseReason = nil
+            return nil
         }
-        exceptions.setSourceTracking(enabled, for: .keyLayers)
-        return enabled && exceptions.runningScopes.contains(.keyLayers)
+        if listObservation == nil { listObservation = observeList() }
+        if appObservers.isEmpty {
+            let center = NSWorkspace.shared.notificationCenter
+            appObservers = [NSWorkspace.didActivateApplicationNotification,
+                            NSWorkspace.didLaunchApplicationNotification,
+                            NSWorkspace.didTerminateApplicationNotification].map { name in
+                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    guard let self, self.currentPauseReason() != self.lastPauseReason else { return }
+                    self.syncWithPreferences()
+                }
+            }
+        }
+        let reason = currentPauseReason()
+        lastPauseReason = reason
+        return reason
+    }
+
+    /// Main thread: what the front and running apps say right now.
+    private func currentPauseReason() -> KeyLayerAppPause.Reason? {
+        let exceptions = MouseAppExceptions.shared.list(.keyLayers)
+        guard !exceptions.isEmpty else { return nil }
+        let whileOpen = Set(UserDefaults.standard.stringArray(forKey: DefaultsKey.keyLayersExceptionsWhileOpen) ?? [])
+        let readsPath = exceptions.contains { MouseAppExceptionSupport.isExecutablePathIdentity($0) }
+        func identities(_ app: NSRunningApplication?) -> [String] {
+            guard let app else { return [] }
+            return MouseAppExceptionSupport.identities(bundleID: app.bundleIdentifier,
+                                                       executablePath: app.executableURL?.path,
+                                                       readsPath: readsPath)
+        }
+        let running = whileOpen.isEmpty ? [] : NSWorkspace.shared.runningApplications.map(identities)
+        return KeyLayerAppPause.reason(exceptions: exceptions, whileOpen: whileOpen,
+                                       frontmost: identities(NSWorkspace.shared.frontmostApplication),
+                                       running: running)
+    }
+
+    /// Adding or removing an app resyncs.
+    private func observeList() -> AnyCancellable {
+        MouseAppExceptions.shared.$lists
+            .map { $0[.keyLayers] ?? [] }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.syncWithPreferences() }
     }
 
     // MARK: - Mapping

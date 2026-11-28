@@ -552,6 +552,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/KeyLayers/KeyLayerEngine.swift
         Sources/Vorssaint/Services/KeyLayers/KeymapImport.swift
         Sources/Vorssaint/Services/KeyLayers/KeyLayerPresets.swift
+        Sources/Vorssaint/Services/KeyLayers/KeyLayerAppPause.swift
         Sources/Vorssaint/Services/KeyLayers/KeyLayerHIDMappingSupport.swift
         Sources/Vorssaint/UI/Settings/KeyLayers/KeyboardLayoutGeometry.swift
         Sources/Vorssaint/Core/InputSourceSelection.swift

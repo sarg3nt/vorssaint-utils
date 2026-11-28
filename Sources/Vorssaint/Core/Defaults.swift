@@ -102,7 +102,8 @@ enum DefaultsKey {
     static let superKeyExceptions = "superKeyExceptions"
     static let keyLayersEnabled = "keyLayersEnabled"            // QMK-style layers on the Mac keyboard
     static let keyLayersConfiguration = "keyLayersConfiguration" // KeyLayerStorage JSON; empty = default layer
-    static let keyLayersExceptions = "keyLayersExceptions"      // bundle ids: layers pause while one is open
+    static let keyLayersExceptions = "keyLayersExceptions"      // bundle ids: layers pause for these apps
+    static let keyLayersExceptionsWhileOpen = "keyLayersExceptionsWhileOpen" // subset that pauses while open, not in front
     // Machine state, never exported: the layer keys may be in the keyboard
     // mapping table and must be cleared at the next chance.
     static let keyLayersMappedEntries = "keyLayersMappedEntries"  // "src:dst,…" this feature wrote
@@ -1329,6 +1330,7 @@ enum Defaults {
         DefaultsKey.keyLayersEnabled: false,
         DefaultsKey.keyLayersConfiguration: defaultKeyLayersConfiguration,
         DefaultsKey.keyLayersExceptions: [String](),
+        DefaultsKey.keyLayersExceptionsWhileOpen: [String](),
         DefaultsKey.smoothScrollExceptions: [String](),
         DefaultsKey.linearScrollExceptions: [String](),
         DefaultsKey.scrollSpeedExceptions: [String](),
