@@ -151,6 +151,9 @@ enum SelfUninstall {
         let mouseAccelerationRestored = MouseAccelerationService.shared.stop()
         MouseNavigationService.shared.suspend()
         MouseButtonShortcutService.shared.suspend()
+        // A diverted control left behind would stay dead until the mouse is
+        // switched off, with no app left to translate it.
+        LogitechMouseService.shared.suspend()
         WindowMaximizer.shared.stop()
         WindowLayoutService.shared.suspend()
         PointerDisplayService.shared.suspend()
