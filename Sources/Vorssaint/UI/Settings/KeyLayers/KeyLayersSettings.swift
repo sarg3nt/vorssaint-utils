@@ -68,6 +68,9 @@ struct KeyLayersSettings: View {
             }
         }
         .formStyle(.grouped)
+        // Without this the monitor never polls on this page, so the Secure
+        // Input warning could not appear.
+        .observesSecureInput(isActive: enabled)
         .onAppear {
             configuration = KeyLayerStorage.load(from: .standard)
             if selectedLayerID == nil { selectedLayerID = configuration.layers.first?.id }
@@ -120,6 +123,8 @@ struct KeyLayersSettings: View {
         switch secureInput.holder {
         case .app(let name, _):
             warning(String(format: text.secureInputPausedFormat, name))
+            Button(String(format: l10n.s.secureInputRevealFormat, name)) { secureInput.revealHolder() }
+                .controlSize(.small)
         case .unattributed, .unknown:
             warning(text.secureInputPausedUnknown)
         case .off:
