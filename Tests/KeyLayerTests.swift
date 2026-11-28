@@ -501,6 +501,11 @@ enum KeyLayerSupportTests {
         suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: report([[superKey], []]), owned: []) == .inconsistent,
                      "keyboards with different foreign entries are refused")
         suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: "", owned: []) == .noKeyboard, "no keyboard yet")
+        let neverSet = report([[superKey]]) + "\n0x200000 UserKeyMapping   (null)"
+        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: neverSet, owned: []) == .consistent([superKey]),
+                     "a keyboard reporting (null) has never been set and does not block a write")
+        suite.expect(SuperKeySupport.mappingTables("0x1 UserKeyMapping   (null)", property: "UserKeyMapping") == [[]],
+                     "when every keyboard is never-set it still counts as one empty table")
 
         let capsSuperKey = SuperKeyMapping(source: 0x700000039, destination: SuperKeySupport.triggerUsage)
         suite.expect(KeyLayerHIDMappingSupport.conflictingSources(requests, foreign: [capsSuperKey]) == [0x700000039],

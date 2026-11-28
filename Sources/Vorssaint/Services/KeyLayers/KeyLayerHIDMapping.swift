@@ -77,7 +77,13 @@ enum KeyLayerHIDMapping {
         // entries count as ours, so a crash in between can clear either.
         owned = (owned + entries.map(\.mapping)).uniqued()
         var tables = KeyLayerHIDMappingSupport.tables(foreign: foreign, entries: entries)
-        if !KeyLayerHIDMappingSupport.reportConfirms(report, tables: tables) {
+        // Skip the write only when one table serves every keyboard. With a
+        // built-in-only entry the report can't say which keyboard is built in,
+        // so "every keyboard holds the built-in table" (left by an earlier
+        // widened write) would read as already applied and never narrow.
+        let alreadyApplied = SuperKeySupport.mappingsMatch(tables.all, tables.builtIn)
+            && KeyLayerHIDMappingSupport.reportConfirms(report, tables: tables)
+        if !alreadyApplied {
             guard write(tables) else { return .systemRefused }
             guard var readback = get() else { return .systemRefused }
             if !KeyLayerHIDMappingSupport.reportConfirms(readback, tables: tables),

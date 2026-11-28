@@ -140,6 +140,7 @@ final class KeyLayersService: ObservableObject {
         let widen = superKeyOn || defaults.bool(forKey: DefaultsKey.superKeyMappingApplied)
         scopesWidenedForSuperKey = widen
         wantedRequests = KeyLayerHIDMappingSupport.requests(for: configuration, widenScopes: widen)
+        logger.debug("Sync: widen \(widen), layer keys \(self.wantedRequests.map { "\($0.source & 0xFF):\($0.scope.rawValue)" }, privacy: .public)")
 
         let deadTap = lifecycleLock.withLock { tap.map { !CGEvent.tapIsEnabled(tap: $0) } ?? false }
         if deadTap {
@@ -348,6 +349,7 @@ final class KeyLayersService: ObservableObject {
 
     private func finishMapping(_ result: KeyLayerHIDMapping.Result, requests: [KeyLayerHIDRequest],
                                generation: UInt) {
+        logger.debug("Mapping \(String(describing: result), privacy: .public) for \(requests.map { "\($0.source & 0xFF):\($0.scope.rawValue)" }, privacy: .public)")
         guard lifecycleLock.withLock({ generation == mappingGeneration }) else { return }
         if case .applied(let keyCodes) = result {
             stateLock.withLock {
