@@ -138,6 +138,22 @@ enum KeyLayerHIDMappingSupport {
         }
     }
 
+    /// Which layer each entry still in the table belongs to, by the key code
+    /// it arrives as. Used when a clear failed and entries were left behind:
+    /// they keep working as layer keys rather than becoming dead keys.
+    static func layerKeyCodes(owned: [SuperKeyMapping],
+                              configuration: KeyLayerConfiguration) -> [UInt16: UUID] {
+        var result: [UInt16: UUID] = [:]
+        for entry in owned {
+            guard let keyCode = keyCode(forDestination: entry.destination),
+                  let layer = configuration.layers.first(where: {
+                      $0.trigger.flatMap { usage(forKeyCode: $0.keyCode) } == entry.source
+                  }) else { continue }
+            result[keyCode] = layer.id
+        }
+        return result
+    }
+
     // MARK: - Persisted ownership
 
     static func encodeOwned(_ mappings: [SuperKeyMapping]) -> String {

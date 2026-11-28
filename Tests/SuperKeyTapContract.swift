@@ -116,6 +116,9 @@ enum SuperKeyTapContract {
         let defaults = MappingDefaults()
         var pendingMappingEnableCount = 0
         var mappingGuard: MappingGuard?
+        var retiredGuards: [(handle: MappingGuard, clearsMarker: Bool)] = []
+        var narrowedLayerKeys = 0
+        func layerKeysMayNarrow() { narrowedLayerKeys += 1 }
         var keyboardRetry: DispatchWorkItem?
         var keyboardRetryDelay: TimeInterval = 0.25
         var keyboards: [Keyboard] = []

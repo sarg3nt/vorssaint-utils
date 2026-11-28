@@ -42,6 +42,10 @@ enum KeyLayerHIDMapping {
 
     static var mayHaveEntries: Bool { !owned.isEmpty }
 
+    /// Entries still in the table after a failed clear, so the tap can keep
+    /// treating them as layer keys instead of leaving dead keys.
+    static var ownedEntries: [SuperKeyMapping] { owned }
+
     /// Applies the requests, or leaves none of our entries behind: a layer key
     /// mapped to a function key nobody listens for is a dead key.
     static func apply(_ requests: [KeyLayerHIDRequest]) -> Result {

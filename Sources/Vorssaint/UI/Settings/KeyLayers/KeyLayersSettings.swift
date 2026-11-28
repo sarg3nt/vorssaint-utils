@@ -63,7 +63,7 @@ struct KeyLayersSettings: View {
                         }
                     )
                     legend(index)
-                    actionRow(index)
+                    actionRow(configuration.layers[index].id)
                 }
             }
         }
@@ -325,20 +325,20 @@ struct KeyLayersSettings: View {
         }
     }
 
-    private func actionRow(_ index: Int) -> some View {
-        HStack {
+    private func actionRow(_ id: UUID) -> some View {
+        let layer = layerBinding(id)
+        return HStack {
             Button(text.blankUnset) {
-                configuration.layers[index] = configuration.layers[index]
-                    .blankingUnsetKeys(allKeyCodes: KeyboardLayoutGeometry.allKeyCodes)
+                layer.wrappedValue = layer.wrappedValue.blankingUnsetKeys(allKeyCodes: KeyboardLayoutGeometry.allKeyCodes)
             }
             Button(text.restoreNormal) {
-                configuration.layers[index] = configuration.layers[index].restoringNormalKeys()
+                layer.wrappedValue = layer.wrappedValue.restoringNormalKeys()
             }
             Spacer()
             Button(text.clearLayer, role: .destructive) { confirmingClear = true }
                 .confirmationDialog(text.clearConfirmTitle, isPresented: $confirmingClear) {
                     Button(text.clearConfirmButton, role: .destructive) {
-                        configuration.layers[index] = configuration.layers[index].cleared()
+                        layer.wrappedValue = layer.wrappedValue.cleared()
                     }
                     Button(text.cancel, role: .cancel) {}
                 } message: {

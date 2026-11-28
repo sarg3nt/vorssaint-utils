@@ -114,8 +114,12 @@ final class KeyLayersService: ObservableObject {
             }
         }
         superKeyConflicts = conflicts
-        scopesWidenedForSuperKey = superKeyOn
-        wantedRequests = KeyLayerHIDMappingSupport.requests(for: configuration, widenScopes: superKeyOn)
+        // Widen while the Super Key's mapping may still be in the table, not
+        // just while its switch is on: it refuses to clear over keyboards
+        // whose tables differ, so narrowing first would strand its key.
+        let widen = superKeyOn || defaults.bool(forKey: DefaultsKey.superKeyMappingApplied)
+        scopesWidenedForSuperKey = widen
+        wantedRequests = KeyLayerHIDMappingSupport.requests(for: configuration, widenScopes: widen)
 
         let deadTap = lifecycleLock.withLock { tap.map { !CGEvent.tapIsEnabled(tap: $0) } ?? false }
         if deadTap {
@@ -139,6 +143,12 @@ final class KeyLayersService: ObservableObject {
             publishSettledStatus()
         }
         observeWake()
+    }
+
+    /// Blocks until every queued table write has finished. The Super Key calls
+    /// this so its own write reads the table after ours.
+    func waitForPendingMapping() {
+        mappingQueue.sync {}
     }
 
     /// Quitting takes the mapping out on the spot.
@@ -219,8 +229,7 @@ final class KeyLayersService: ObservableObject {
             if self.mappingGuard == nil {
                 result = .systemRefused
             } else if requests.isEmpty {
-                KeyLayerHIDMapping.clear()
-                result = .applied([:])
+                result = KeyLayerHIDMapping.clear() ? .applied([:]) : .systemRefused
             } else {
                 result = KeyLayerHIDMapping.apply(requests)
             }
@@ -241,11 +250,14 @@ final class KeyLayersService: ObservableObject {
             status = superKeyConflicts.isEmpty ? .running : .conflict(superKeyConflicts)
             return
         }
-        // Nothing of ours is left in the table (apply clears on failure), so
-        // the tap must not treat stale key codes as layer keys either.
+        // A failed apply clears our entries. If that clear failed too, the
+        // ones left keep working as layer keys; otherwise the tap lets go.
+        let leftover = appliedConfiguration.map {
+            KeyLayerHIDMappingSupport.layerKeyCodes(owned: KeyLayerHIDMapping.ownedEntries, configuration: $0)
+        } ?? [:]
         stateLock.withLock {
-            capturing = false
-            triggerLayers = [:]
+            capturing = !leftover.isEmpty
+            triggerLayers = leftover
         }
         appliedRequests = nil
         switch result {
