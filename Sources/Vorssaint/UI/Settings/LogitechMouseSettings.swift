@@ -44,6 +44,7 @@ struct LogitechMouseSection: View {
                         dpiSettings
                         Divider()
                         wheelSettings
+                        Divider()
                         Toggle(text.thumbwheelInvert, isOn: $thumbwheelInverted)
                             .onChange(of: thumbwheelInverted) { _, _ in apply() }
                     }
