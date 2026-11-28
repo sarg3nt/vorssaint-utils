@@ -32,14 +32,14 @@
 
 ## Decisions from Dave (2026-11-27)
 
-| #   | Question                                    | Answer                                                                                     | Where it lands     |
-| --- | ------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------ |
-| Q1  | Which keyboard? Can its layers be exported? | Keychron Q11; Keychron Launcher export attached                                            | D9, Task 10, §10   |
-| Q2  | Is the Super Key on Caps Lock?              | Off today, but it defaults to Caps Lock                                                    | D6, Task 11        |
-| Q3  | What does a quick tap of the layer key do?  | Settable; Dave won't use it. Default: nothing. Any key may be the layer key, not only Caps | D5, D8, Task 12    |
-| Q4  | Keys left empty on a layer                  | Type their normal key by default; one-click "blank them" and "restore them" actions        | D3, Task 3, Task 8 |
-| Q5  | Hold only, or lockable layers too?          | Hold for Dave; the other modes stay available as an option                                 | D5                 |
-| Q6  | Built-in keyboard only, or every keyboard?  | An option                                                                                  | D7                 |
+| #  | Question                                    | Answer                                                                                     | Where it lands     |
+| -- | ------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------ |
+| Q1 | Which keyboard? Can its layers be exported? | Keychron Q11; Keychron Launcher export attached                                            | D9, Task 10, §10   |
+| Q2 | Is the Super Key on Caps Lock?              | Off today, but it defaults to Caps Lock                                                    | D6, Task 11        |
+| Q3 | What does a quick tap of the layer key do?  | Settable; Dave won't use it. Default: nothing. Any key may be the layer key, not only Caps | D5, D8, Task 12    |
+| Q4 | Keys left empty on a layer                  | Type their normal key by default; one-click "blank them" and "restore them" actions        | D3, Task 3, Task 8 |
+| Q5 | Hold only, or lockable layers too?          | Hold for Dave; the other modes stay available as an option                                 | D5                 |
+| Q6 | Built-in keyboard only, or every keyboard?  | An option                                                                                  | D7                 |
 
 ---
 
@@ -91,15 +91,15 @@ Expected size: about 3,000 lines of Swift plus about 1,500 lines of tests. Bigge
 
 Throwaway code on a scratch branch. Record results in §9 of this file before Task 2 starts.
 
-| ID  | Question                                                                                                                                                                                       | Pass means                                                    |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| S1  | Rewriting `keyboardEventKeycode` and `flags` in place on keyDown, keyUp and autorepeat in a `.cghidEventTap` works in TextEdit, Xcode, Terminal, Safari, Chrome, VS Code (Electron) and Finder | Arrows move the caret, ⇧ selects, ⌘ jumps; repeat stays arrow |
-| S2  | Arrow outputs need `.maskSecondaryFn` and `.maskNumericPad` set, the way real arrow events carry them, or some apps misread them                                                               | List the apps that care                                       |
-| S3  | Tap order: Keyboard Debounce (head insert) → Layers → Super Key (tail append). Do Carbon hot keys (`HotkeyManager`), Quit Protection and Text Snippets see the rewritten event?                | A ⌘⌥← hot key fires from Caps + ⌘ + ⌥ + J                     |
-| S4  | `hidutil property --matching '{"Built-In":true}'` maps only the internal keyboard's Caps Lock to F19 while an external keyboard's Caps Lock stays Caps Lock                                    | External Caps toggles; internal one produces F19              |
-| S5  | Two owners write one `UserKeyMapping` array (Caps → F18, Right Option → F19). Merge, clear one, readback: does the other survive sleep, re-plug and `hidutil` races?                           | Both entries survive every case in S4–S5                      |
-| S6  | Secure Input on: the tap gets no keyDowns, and the trigger's F19 key-up is not lost when Secure Input ends mid-hold                                                                            | Watchdog recovers within `heldKeyTimeout`                     |
-| S7  | A left or right modifier remapped to F-something with `hidutil` stops adding its flag, so it can be a layer key without leaking ⌘ or ⌥                                                         | Right ⌘ → F20 emits no `.maskCommand` on other keys           |
+| ID | Question                                                                                                                                                                                       | Pass means                                                    |
+| -- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| S1 | Rewriting `keyboardEventKeycode` and `flags` in place on keyDown, keyUp and autorepeat in a `.cghidEventTap` works in TextEdit, Xcode, Terminal, Safari, Chrome, VS Code (Electron) and Finder | Arrows move the caret, ⇧ selects, ⌘ jumps; repeat stays arrow |
+| S2 | Arrow outputs need `.maskSecondaryFn` and `.maskNumericPad` set, the way real arrow events carry them, or some apps misread them                                                               | List the apps that care                                       |
+| S3 | Tap order: Keyboard Debounce (head insert) → Layers → Super Key (tail append). Do Carbon hot keys (`HotkeyManager`), Quit Protection and Text Snippets see the rewritten event?                | A ⌘⌥← hot key fires from Caps + ⌘ + ⌥ + J                     |
+| S4 | `hidutil property --matching '{"Built-In":true}'` maps only the internal keyboard's Caps Lock to F19 while an external keyboard's Caps Lock stays Caps Lock                                    | External Caps toggles; internal one produces F19              |
+| S5 | Two owners write one `UserKeyMapping` array (Caps → F18, Right Option → F19). Merge, clear one, readback: does the other survive sleep, re-plug and `hidutil` races?                           | Both entries survive every case in S4–S5                      |
+| S6 | Secure Input on: the tap gets no keyDowns, and the trigger's F19 key-up is not lost when Secure Input ends mid-hold                                                                            | Watchdog recovers within `heldKeyTimeout`                     |
+| S7 | A left or right modifier remapped to F-something with `hidutil` stops adding its flag, so it can be a layer key without leaking ⌘ or ⌥                                                         | Right ⌘ → F20 emits no `.maskCommand` on other keys           |
 
 ## 3. Files
 
@@ -599,6 +599,22 @@ Implemented on `feature/keyboard-layers`. Everything below compiles and the `key
 - **ISO/JIS diagrams not drawn:** the editor draws a MacBook ANSI board. Other layouts work, but draw as ANSI.
 - **Not done:** HUD for locked layers and the menu bar submenu (Task 9 partial), app exceptions (M8), live legends via `UCKeyTranslate` (D1; legends are US), typing keys as layer keys (Task 12), user doc (Task 13).
 - **Free bonus:** QMK Configurator `keymap.json` (`"layers": [["KC_A", …]]`) parses through the VIA path.
+
+### Hardware results (Dave, 2026-11-28, MacBook built-in keyboard)
+
+| Check                                                     | Result | Notes                                                                                                                                                       |
+| --------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table written on enable (Caps Lock → F20)                 | Pass   | One entry, on the built-in keyboard only (S4 confirmed: `{"Built-In":true}` matching works)                                                                 |
+| Table cleaned on quit                                     | Pass   | All four keyboards report an empty `UserKeyMapping`                                                                                                         |
+| Import of the Q11 export (layer 1)                        | Pass   | Layer drew as on the Keychron                                                                                                                               |
+| Caps + J / L → Left / Right                               | Pass   |                                                                                                                                                             |
+| Shift + Caps + J selects; Caps + S (Home), Caps + O (End) | Fixed  | Failed at first: rewriting the key code in place kept the original key's identity. Fixed in `f4c1e285` by posting a fresh event; retest pending             |
+| Long hold (20 s+) keeps the layer                         | Pass   | Failed at first: the lost-release watchdog polled `CGEventSource.keyState`, which never reports the swallowed layer key as down. Poll removed in `72b7ffb1` |
+| Right Option as the layer key                             | Pass   |                                                                                                                                                             |
+
+### Notes for the PR
+
+- **Possible Super Key bug, not fixed here.** `SuperKeyService` arms the same kind of held-key watchdog on its F18 layer key (`reevaluateHold` → `readPhysicalKeyDown`, reading `CGEventSource.keyState(.hidSystemState, …)`). On hardware, that read reported Keyboard Layers' swallowed F20 key as up even while it was held. If the Super Key's F18 behaves the same, a Super Key held for longer than its watchdog interval (3 s or more) would drop its modifiers. That would go unnoticed in normal use, because the Super Key is usually pressed with one other key and released. Worth its own issue and PR.
 
 ### Hardware checks Dave needs to run (about 10 minutes)
 
