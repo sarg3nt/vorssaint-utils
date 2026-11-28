@@ -287,6 +287,14 @@ enum KeyLayerEngineTests {
         }
         suite.expect(hold.activeLayerIDs.isEmpty, "hold mode never locks on double tap")
 
+        var menu = engine([navLayer()])
+        suite.expect(menu.toggleLock(nav) == [.activeLayersChanged([nav])] && menu.lockedLayerIDs == [nav],
+                     "the menu can lock a hold layer")
+        suite.expect(down(&menu, j) == .rewrite(keyCode: left, flags: []), "a menu-locked layer maps keys")
+        _ = menu.handle(.keyUp(keyCode: j))
+        suite.expect(menu.toggleLock(nav) == [.activeLayersChanged([])], "and unlock it")
+        suite.expect(menu.toggleLock(UUID()).isEmpty, "an unknown layer is ignored")
+
         var toggle = engine([navLayer(mode: .toggle)])
         _ = toggle.handle(.triggerDown(layerID: nav, flags: [], timestamp: 0))
         _ = toggle.handle(.triggerUp(layerID: nav, timestamp: 50 * ms))

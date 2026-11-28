@@ -1676,6 +1676,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             menu.addItem(cleaningItem)
         }
 
+        // Keyboard Layers: lock a layer on (or off) without holding its key.
+        if AppFeature.keyboardLayers.isAvailable, KeyLayersService.shared.status == .running {
+            let layers = KeyLayerStorage.load(from: .standard).layers.filter { $0.trigger != nil }
+            if !layers.isEmpty {
+                let layersItem = NSMenuItem(title: FeatureStrings.keyLayers(L10n.shared.language).pageTitle,
+                                            action: nil, keyEquivalent: "")
+                let submenu = NSMenu()
+                let locked = KeyLayersService.shared.lockedLayerIDs
+                for layer in layers {
+                    let item = NSMenuItem(title: layer.name, action: #selector(menuToggleKeyLayer(_:)),
+                                          keyEquivalent: "")
+                    item.target = self
+                    item.representedObject = layer.id
+                    item.state = locked.contains(layer.id) ? .on : .off
+                    submenu.addItem(item)
+                }
+                layersItem.submenu = submenu
+                menu.addItem(layersItem)
+            }
+        }
+
         if menu.items.isEmpty == false {
             menu.addItem(.separator())
         }
@@ -1722,6 +1743,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     @objc private func menuToggleAwake() {
         KeepAwakeManager.shared.toggle()
+    }
+
+    @objc private func menuToggleKeyLayer(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        KeyLayersService.shared.toggleLock(id)
     }
 
     @objc private func menuCleaningMode() {

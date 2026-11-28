@@ -36,6 +36,8 @@ final class KeyLayersService: ObservableObject {
 
     @Published private(set) var status: KeyLayersStatus = .off
     @Published private(set) var activeLayerIDs: Set<UUID> = []
+    /// Layers on without their key held, for the on-screen pill and the menu.
+    @Published private(set) var lockedLayerIDs: Set<UUID> = []
     /// True while the Super Key is on, which widens every layer key to all
     /// keyboards (see `KeyLayerHIDMappingSupport.requests`).
     @Published private(set) var scopesWidenedForSuperKey = false
@@ -149,6 +151,13 @@ final class KeyLayersService: ObservableObject {
         mappingQueue.sync {}
     }
 
+    /// Locks or unlocks a layer from the menu bar. Only while layers run.
+    func toggleLock(_ layerID: UUID) {
+        guard appliedConfiguration != nil else { return }
+        let decisions = stateLock.withLock { engine.toggleLock(layerID) }
+        perform(decisions)
+    }
+
     /// Quitting takes the mapping out on the spot.
     func suspend() {
         stop(synchronously: true)
@@ -174,6 +183,8 @@ final class KeyLayersService: ObservableObject {
         enqueueClear(synchronously: synchronously)
         status = .off
         activeLayerIDs = []
+        lockedLayerIDs = []
+        KeyLayerHUD.shared.update()
     }
 
     // MARK: - Mapping
@@ -500,7 +511,12 @@ final class KeyLayersService: ObservableObject {
             case .toggleCapsLock:
                 DispatchQueue.main.async { Self.setCapsLock(!(Self.capsLockIsOn() ?? false)) }
             case .activeLayersChanged(let layers):
-                DispatchQueue.main.async { [weak self] in self?.activeLayerIDs = layers }
+                let locked = stateLock.withLock { engine.lockedLayerIDs }
+                DispatchQueue.main.async { [weak self] in
+                    self?.activeLayerIDs = layers
+                    self?.lockedLayerIDs = locked
+                    KeyLayerHUD.shared.update()
+                }
             }
         }
     }

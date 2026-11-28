@@ -1,0 +1,98 @@
+# Keyboard Layers
+
+Keyboard Layers gives any Mac keyboard the layers a programmable keyboard keeps in its firmware. Hold a layer key and the rest of the keyboard takes on that layer's keys. For example, hold Caps Lock and J becomes Left Arrow. Let go and every key is itself again.
+
+It is built for people who use layers on a QMK, VIA or Keychron keyboard at their desk and miss them on the MacBook keyboard. You can import a layer straight from those keyboards' configurators.
+
+## Turning it on
+
+1. Install it from Settings → Features → Keyboard Layers.
+2. Open Settings → Keyboard Layers and turn on **Enable keyboard layers**.
+3. Grant Accessibility when macOS asks. Layers need it to see and change key presses.
+
+A new setup starts with one empty layer on Caps Lock, which only applies to the built-in keyboard.
+
+## The editor
+
+The page draws your keyboard with the selected layer's keys on it, one tab per layer.
+
+| On the drawing    | Meaning                                                         |
+| ----------------- | --------------------------------------------------------------- |
+| ▽ over the legend | **Normal**: the key types what it always types (the default)    |
+| Empty key         | **Blank**: the key does nothing while the layer is on           |
+| Coloured legend   | **Assigned**: the key sends what is shown                       |
+| Filled key        | The layer key itself                                            |
+
+Click a key to change it. Press the key or shortcut it should send, or pick one from the list of keys a laptop doesn't have, such as Home, End and the page keys. You can add modifiers, and set the key back to **Normal** or **Blank**.
+
+Below the drawing:
+
+- **Blank unset keys** makes every normal key blank. Many firmware layers are set up this way. Modifiers stay normal.
+- **Restore normal keys** turns every blank key back into a normal key and leaves assigned keys alone.
+- **Clear layer** sets every key on the layer back to normal, after asking.
+
+The top row (brightness, media and F1–F12) isn't part of layers.
+
+## Layer keys and modes
+
+Each layer has its own settings:
+
+- **Layer key.** Caps Lock, any left or right modifier, Escape, or a navigation key such as Home or Page Up. A left-side modifier used as a layer key stops working as a modifier. A layer key needs nothing else held: Right Option works as well as Caps Lock.
+- **Turns on.** Choose **While held** (the default), **While held; double-tap to lock**, or **Tap to toggle**.
+- **Keyboards.** Choose **Built-in keyboard** (the default), **All keyboards** or **External keyboards**. Keep a keyboard whose firmware already has layers out of scope, so its layers are not applied twice.
+- **Tapped on its own.** What a quick tap of the layer key sends: nothing (the default), Escape, Return, Tab, Delete or Space. With Caps Lock as the layer key, Shift + Caps Lock still turns real Caps Lock on and off.
+
+## Locked layers
+
+A layer set to **While held; double-tap to lock** or **Tap to toggle** can stay on without its key held. While it does, a small pill with the layer's name and a lock shows at the bottom of the screen.
+
+You can also lock or unlock any layer from the menu bar. Right-click the Vorssaint icon and use the **Keyboard Layers** submenu. A tick marks a locked layer.
+
+## Shortcuts still work
+
+- Modifiers held with the layer key carry through. With J set to Left Arrow, layer key + Shift + J selects leftwards and layer key + ⌘ + J jumps to the start of the line.
+- A key can send a full shortcut, such as ⌘⌥←. Modifiers you hold are added to it, unless you turn on **Ignore modifiers held while pressing it**.
+- With the layer key up, nothing changes: ⌘J is still ⌘J.
+
+## Importing a layer
+
+Click **Import…** and choose an export from one of these:
+
+- **Keychron Launcher.** Use Export on the keymap page.
+- **VIA.** Use Save + Load, then Save.
+- **Vial.** Save a `.vil` file.
+- **QMK Configurator.** Export the `keymap.json`.
+
+Pick the layer to import. Vorssaint works out which physical key each position is from the export's own base layer, so no keyboard definition files are needed. Function keys, media keys, lighting keys and macros are skipped, and the sheet tells you how many. Choose whether keys left empty on the keyboard stay blank or become normal keys. Then pick the layer key on the Mac.
+
+## Presets
+
+**Presets** adds a ready-made layer on the next free layer key:
+
+- **Arrows on IJKL, with Home, End and page keys**: I J K L are the arrows, U and O are Home and End, E and D are Page Up and Page Down, and H and N are the two deletes.
+- **Arrows on HJKL (Vim)**.
+
+## Limits
+
+- **Secure Input.** While a password field, Terminal's Secure Keyboard Entry or another app has Secure Input on, macOS hides keystrokes from Vorssaint and layers pause. The page says which app is holding it.
+- **The Super Key.** The Super Key and a layer can't share a key. While the Super Key is on, layer keys apply to every keyboard.
+- **Other key remappers.** Karabiner-Elements or `hidutil` mappings of your own can clash. A layer key that something else already maps is refused, and the page says so.
+- **Layer keys are spare function keys under the hood.** Vorssaint turns each layer key into F20, F19, F17 and so on, and takes them out again when the feature is turned off, the app quits or the app crashes. A keyboard with physical F13–F20 keys can trigger a layer from those keys.
+
+## Troubleshooting
+
+To see the keyboard mapping Vorssaint has in place, run:
+
+```bash
+hidutil property --matching keyboard --get UserKeyMapping
+```
+
+While layers are on, each layer key shows as an entry with a destination of `30064771183` (F20) or another spare function key. When the feature is off or the app has quit, those entries are gone. If one stays behind, turning Keyboard Layers on and off again removes it.
+
+To see what the feature logged in the last few minutes, run:
+
+```bash
+log show --last 5m --predicate 'category == "KeyLayers"' --style compact
+```
+
+See also [Permissions](PERMISSIONS.md) and [Troubleshooting](TROUBLESHOOTING.md).

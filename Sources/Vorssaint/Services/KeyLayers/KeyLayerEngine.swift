@@ -65,6 +65,18 @@ struct KeyLayerEngine {
         Set(held.filter { !$0.value.unlocking }.keys).union(locked)
     }
 
+    /// Layers on without their key held: the ones worth showing on screen.
+    var lockedLayerIDs: Set<UUID> { locked }
+
+    /// Locks or unlocks a layer from outside the keyboard (the menu bar).
+    mutating func toggleLock(_ id: UUID) -> [Decision] {
+        guard layer(id) != nil else { return [] }
+        let before = activeLayerIDs
+        if locked.remove(id) == nil { locked.insert(id) }
+        let after = activeLayerIDs
+        return after == before ? [] : [.activeLayersChanged(after)]
+    }
+
     mutating func handle(_ event: Event) -> [Decision] {
         let before = activeLayerIDs
         var decisions: [Decision]
