@@ -468,9 +468,19 @@ final class KeyLayersService: ObservableObject {
                 break
             case .swallow:
                 outcome = nil
-            case .rewrite(let output, let modifiers):
-                event.setIntegerValueField(.keyboardEventKeycode, value: Int64(output))
+            case .rewrite(let output, let modifiers) where output == keyCode:
+                // Same key, different modifiers (a layer's unset-key
+                // modifiers): changing the flags in place is safe.
                 event.flags = Self.flags(event.flags, replacingWith: output, modifiers: modifiers)
+            case .rewrite(let output, let modifiers):
+                // A different key is posted fresh and the real one swallowed.
+                // Changing the key code in place is not enough: the event keeps
+                // the original key's identity, which text input and the Globe
+                // key shortcuts still read, so Caps + O typed "o" and Caps + S
+                // became Fn + S.
+                Self.post(keyCode: output, modifiers: modifiers, down: type == .keyDown,
+                          isRepeat: isRepeat, timestamp: event.timestamp)
+                outcome = nil
             default:
                 perform([decision])
             }
@@ -495,15 +505,28 @@ final class KeyLayersService: ObservableObject {
             case .pass, .swallow, .rewrite:
                 continue
             case .postKey(let keyCode, let modifiers, let down):
-                guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down) else { continue }
-                event.flags = KeyLayerKeys.eventFlags(for: keyCode, modifiers: modifiers)
-                event.post(tap: .cgSessionEventTap)
+                Self.post(keyCode: keyCode, modifiers: modifiers, down: down, isRepeat: false, timestamp: nil)
             case .toggleCapsLock:
                 DispatchQueue.main.async { Self.setCapsLock(!(Self.capsLockIsOn() ?? false)) }
             case .activeLayersChanged(let layers):
                 DispatchQueue.main.async { [weak self] in self?.activeLayerIDs = layers }
             }
         }
+    }
+
+    /// Its own state, so posted keys never show up as held in the shared
+    /// keyboard state other apps read.
+    private static let postSource = CGEventSource(stateID: .privateState)
+
+    /// Posts a key as this app. The tap lets its own events through
+    /// (`OwnKeyEvent`), so a posted key is never layered twice.
+    private static func post(keyCode: UInt16, modifiers: GlobalShortcutModifiers, down: Bool,
+                             isRepeat: Bool, timestamp: CGEventTimestamp?) {
+        guard let event = CGEvent(keyboardEventSource: postSource, virtualKey: keyCode, keyDown: down) else { return }
+        event.flags = KeyLayerKeys.eventFlags(for: keyCode, modifiers: modifiers)
+        if isRepeat { event.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
+        if let timestamp { event.timestamp = timestamp }
+        event.post(tap: .cgSessionEventTap)
     }
 
     private func resetEngine() {
