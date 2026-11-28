@@ -1,0 +1,599 @@
+# Keyboard Layers Implementation Plan
+
+> [!NOTE]
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Give any Mac keyboard (the built-in one first) QMK-style firmware layers. Hold a layer key and the rest of the keyboard takes on that layer's legends: Caps Lock + J sends Left Arrow, Caps Lock + Shift + J selects leftwards, and Caps Lock + ⌘ + J jumps to the line start. It must feel like the Keychron's layers, not like a rule list in a remapper, and a Keychron Launcher export must import straight into it.
+
+**Architecture:** A new opt-in feature, `AppFeature.keyboardLayers`, in the Mouse and keyboard group. It has four parts:
+
+- **Pure engine** (Foundation only, unit-tested): the layer model, its JSON codec, the Keychron/VIA importer, and a key-event state machine that turns physical key events into output decisions.
+- **Shared HID key-mapping coordinator:** extracted from `SuperKeyService` so the Super Key and Layers can both own entries in the one `hidutil` `UserKeyMapping` table without overwriting each other.
+- **Service singleton:** `KeyLayersService` owns one keyboard event tap and rewrites events in place.
+- **Settings page:** a keyboard diagram of the Mac's own layout with one tab per layer, the way Keychron Launcher and VIA show it. Click a key, press what it should send.
+
+**Tech Stack:**
+
+- Swift 5 language mode via `build.sh` (Swift 6.4 / SDK 26; CI also runs Swift 6.0.3 / SDK 15.2)
+- CoreGraphics `CGEvent` taps, `hidutil` (already used by the Super Key), IOKit `IOHIDSetModifierLockState`
+- Carbon `UCKeyTranslate` / `KBGetLayoutType` for key legends and ANSI/ISO/JIS detection
+- SwiftUI
+- The repo's own `TestSuite` harness
+
+**Spec:**
+
+- The user request in this session (Dave, 2026-11-27): firmware-style layers like his Keychron Q11, any key can be the layer key (Caps Lock is only the default), shortcut combos must keep working, and the layer editor matters more than anything else.
+- Dave's answers, recorded below under "Decisions from Dave".
+- Dave's Keychron Launcher export, saved as the test fixture `Tests/Fixtures/KeychronQ11Keymap.json` and decoded in §10.
+- Prior art consulted, not copied: QMK layer semantics (`MO`, `TG`, `TT`, `LT`, `KC_TRNS`, `KC_NO`), Keychron Launcher and VIA/Vial's keymap editors, Karabiner-Elements' simple and complex modifications.
+- Open upstream PR #2742 (configurable key remaps). It overlaps this feature in the HID mapping table; see §0.
+
+---
+
+## Decisions from Dave (2026-11-27)
+
+| #  | Question                                    | Answer                                                                                     | Where it lands     |
+| -- | ------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------ |
+| Q1 | Which keyboard? Can its layers be exported? | Keychron Q11; Keychron Launcher export attached                                            | D9, Task 10, §10   |
+| Q2 | Is the Super Key on Caps Lock?              | Off today, but it defaults to Caps Lock                                                    | D6, Task 11        |
+| Q3 | What does a quick tap of the layer key do?  | Settable; Dave won't use it. Default: nothing. Any key may be the layer key, not only Caps | D5, D8, Task 12    |
+| Q4 | Keys left empty on a layer                  | Type their normal key by default; one-click "blank them" and "restore them" actions        | D3, Task 3, Task 8 |
+| Q5 | Hold only, or lockable layers too?          | Hold for Dave; the other modes stay available as an option                                 | D5                 |
+| Q6 | Built-in keyboard only, or every keyboard?  | An option                                                                                  | D7                 |
+
+---
+
+## 0. Upstream position
+
+Fork first, like the Logitech work. Branch `feature/keyboard-layers` in `sarg3nt/vorssaint-utils`, cut from `main`.
+
+Upstream PR #2742 adds key remaps and states that "Super Key retains exclusive ownership of the shared HID table". Task 2 here breaks that exclusivity on purpose with a coordinator. If #2742 merges first, Task 2 must be rebased onto it, and its remap service becomes the coordinator's third client. Do not link upstream issues from fork PRs. Before any upstream proposal, open a discussion issue first, as `CONTRIBUTING.md` asks for large features. Drop `Tests/Fixtures/KeychronQ11Keymap.json`'s `id` and `MD5` fields (or swap in a synthetic export) before going upstream.
+
+## Global Constraints
+
+- macOS 14+, Apple Silicon. Must compile on CI's **Swift 6.0.3 / SDK 15.2** job.
+- No third-party packages, no network calls, and **no DriverKit or virtual HID device**. Event taps and `hidutil` only.
+- `AppFeature` raw value `keyboardLayers` must never be renamed. `installedByDefault == false`.
+- When the feature is off, the tap is gone and every `hidutil` entry it owns is removed. The same goes for quit, session switch, uninstall and Cleaning Mode. If the app is killed, the next launch removes them (crash guard as in `SuperKeyMappingGuard`).
+- Every key-down the engine rewrites gets a matching key-up with the same output. No stuck keys, ever.
+- Super Key behaviour is unchanged when Layers is off. `SuperKeyTapContract` passes untouched.
+- Every new file has the SPDX GPL-3.0-or-later header and `Copyright (C) 2026 Vorssaint`.
+- All 15 locales get every string, with curly apostrophes (`’`). Every visible Settings label is in the `SettingsDirectory` search keywords.
+- Every preference is registered in `Defaults.registeredDefaults` so backup picks it up; defaults are named `Defaults.defaultX` constants.
+- Zero new warnings. `./build.sh`, `./build/VorssaintDeveloper --selftest` and `./build.sh --test` all pass.
+- Hardware claims name the Mac, macOS version, keyboard and what was not exercised.
+
+## Review Focus
+
+1. **Layer key released before the mapped key.** Hold Caps, press J, let go of Caps, then let go of J. Expected: Left Arrow down … Left Arrow up, and the autorepeat stays Left Arrow until J lifts. Test: `release order: trigger up before mapped key up still ends the output` (Task 4).
+2. **Secure Input is on** (a password field, or Terminal's Secure Keyboard Entry). Taps see no keys, so layers silently stop. Expected: the page and the HUD say "Layers are paused while ‹app› has Secure Input on". Test: `secure input holder maps to the paused status` (Task 6). Manual check: M6.
+3. **Physical modifiers held with the layer.** Caps + Shift + J must be Shift + Left Arrow; Caps + ⌘ + ⇧ + L must be ⌘ + ⇧ + Right Arrow. Test: `physical modifiers merge into the output` (Task 4).
+4. **A layer key that is also a modifier** (Right ⌘ as the layer key, then Right ⌘ + Q). Expected: the layer key never leaks ⌘, so Right ⌘ + Q never quits an app. Test: `a modifier used as a layer key adds no flags to other keys` (Task 4). Manual check: M9.
+5. **Lost key-up** (sleep while held, keyboard unplugged mid-press, tap disabled by timeout). Expected: the watchdog ends the layer and posts the outstanding key-ups. Test: `reset releases every pressed output` (Task 4).
+
+---
+
+## 1. Difficulty, effort and self-assessment
+
+| Part                                        | Difficulty | Why                                                                                      |
+| ------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------- |
+| Engine state machine                        | Medium     | Pure, but release ordering, autorepeat, tap-vs-hold and lock modes interact              |
+| HID mapping coordinator (Task 2)            | High       | Refactors 1,000 lines of hardened Super Key code with crash-guard and readback rules     |
+| Event tap service                           | Medium     | Pattern exists twice (Super Key, Keyboard Debounce); ordering between taps needs a spike |
+| Keyboard diagram UI                         | Medium     | Static layout data for ANSI/ISO/JIS plus legends from the live input source              |
+| Keychron/VIA import                         | Medium     | Positions come from the export's own base layer, so no per-board tables (D9)             |
+| Typing keys as layer keys (Task 12)         | High       | Needs key buffering and tap-vs-hold timing; easy to make typing feel laggy               |
+| Strings, catalog, tests that guard the repo | Low        | Mechanical; follow `reference_vorssaint_conventions`                                     |
+
+Expected size: about 3,000 lines of Swift plus about 1,500 lines of tests. Biggest risk: Task 2. If spike S5 shows two clients cannot share the table safely, fall back to §4 D6 alternative B (Layers hosted inside the Super Key) and drop Task 2.
+
+## 2. Spikes (Task 1)
+
+Throwaway code on a scratch branch. Record results in §9 of this file before Task 2 starts.
+
+| ID | Question                                                                                                                                                                                       | Pass means                                                    |
+| -- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| S1 | Rewriting `keyboardEventKeycode` and `flags` in place on keyDown, keyUp and autorepeat in a `.cghidEventTap` works in TextEdit, Xcode, Terminal, Safari, Chrome, VS Code (Electron) and Finder | Arrows move the caret, ⇧ selects, ⌘ jumps; repeat stays arrow |
+| S2 | Arrow outputs need `.maskSecondaryFn` and `.maskNumericPad` set, the way real arrow events carry them, or some apps misread them                                                               | List the apps that care                                       |
+| S3 | Tap order: Keyboard Debounce (head insert) → Layers → Super Key (tail append). Do Carbon hot keys (`HotkeyManager`), Quit Protection and Text Snippets see the rewritten event?                | A ⌘⌥← hot key fires from Caps + ⌘ + ⌥ + J                     |
+| S4 | `hidutil property --matching '{"Built-In":true}'` maps only the internal keyboard's Caps Lock to F19 while an external keyboard's Caps Lock stays Caps Lock                                    | External Caps toggles; internal one produces F19              |
+| S5 | Two owners write one `UserKeyMapping` array (Caps → F18, Right Option → F19). Merge, clear one, readback: does the other survive sleep, re-plug and `hidutil` races?                           | Both entries survive every case in S4–S5                      |
+| S6 | Secure Input on: the tap gets no keyDowns, and the trigger's F19 key-up is not lost when Secure Input ends mid-hold                                                                            | Watchdog recovers within `heldKeyTimeout`                     |
+| S7 | A left or right modifier remapped to F-something with `hidutil` stops adding its flag, so it can be a layer key without leaking ⌘ or ⌥                                                         | Right ⌘ → F20 emits no `.maskCommand` on other keys           |
+
+## 3. Files
+
+| File                                                                                                                                                                                | Responsibility                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `Sources/Vorssaint/Services/KeyMapping/HIDKeyMappingCoordinator.swift`                                                                                                              | Owns the `hidutil` `UserKeyMapping` table; merges entries per owner; crash guard; readback |
+| `Sources/Vorssaint/Services/KeyMapping/HIDKeyMappingSupport.swift`                                                                                                                  | Pure merge, diff and marker logic (in `TEST_SOURCES`)                                      |
+| `Sources/Vorssaint/Services/KeyLayers/KeyLayerModel.swift`                                                                                                                          | `KeyLayerConfiguration`, `KeyLayer`, `LayerTrigger`, `LayerOutput`, codec, quick actions   |
+| `Sources/Vorssaint/Services/KeyLayers/KeyLayerEngine.swift`                                                                                                                         | Pure state machine: `Event` in, `[Decision]` out                                           |
+| `Sources/Vorssaint/Services/KeyLayers/KeyLayerOutputSupport.swift`                                                                                                                  | Flags for nav keys, consumer-key table, display names, HID usage ↔ `kVK` table             |
+| `Sources/Vorssaint/Services/KeyLayers/KeychronImport.swift`                                                                                                                         | Pure decoder for Keychron Launcher and VIA exports                                         |
+| `Sources/Vorssaint/Services/KeyLayers/KeyLayersService.swift`                                                                                                                       | Tap thread, coordinator client, watchdog, session, exceptions, Secure Input                |
+| `Sources/Vorssaint/Services/KeyLayers/KeyLayerPresets.swift`                                                                                                                        | Built-in presets                                                                           |
+| `Sources/Vorssaint/UI/Settings/KeyLayers/KeyLayersSettings.swift`                                                                                                                   | The page: enable card, layer tabs, diagram, inspector, quick actions                       |
+| `Sources/Vorssaint/UI/Settings/KeyLayers/KeyboardDiagramView.swift`                                                                                                                 | Draws the keyboard; highlights pressed keys and the live layer                             |
+| `Sources/Vorssaint/UI/Settings/KeyLayers/KeyboardLayoutGeometry.swift`                                                                                                              | Pure key rectangles for MacBook ANSI, ISO, JIS (in `TEST_SOURCES`)                         |
+| `Sources/Vorssaint/UI/Settings/KeyLayers/KeyAssignmentPopover.swift`                                                                                                                | Assign an output to one key                                                                |
+| `Sources/Vorssaint/UI/Settings/KeyLayers/KeychronImportSheet.swift`                                                                                                                 | Pick a layer from an export, preview it, choose its layer key                              |
+| `Sources/Vorssaint/UI/KeyLayerHUD.swift`                                                                                                                                            | Small on-screen pill while a layer is locked                                               |
+| `Sources/Vorssaint/Core/KeyLayersStrings.swift`                                                                                                                                     | `KeyLayersStrings` for all 15 languages                                                    |
+| `Tests/KeyLayerEngineTests.swift`, `Tests/KeyLayerModelTests.swift`, `Tests/HIDKeyMappingTests.swift`, `Tests/KeyboardLayoutGeometryTests.swift`, `Tests/KeychronImportTests.swift` | Suites registered in `Tests/MetricsTests.swift`                                            |
+| `Tests/Fixtures/KeychronQ11Keymap.json`                                                                                                                                             | Dave's real export (already committed with this plan)                                      |
+| Modify: `Services/SuperKey/SuperKeyService.swift`                                                                                                                                   | Becomes a coordinator client (Task 2); stands down on a shared key (Task 11)               |
+| Modify: the catalog files listed in `reference_vorssaint_conventions`                                                                                                               | Feature wiring (Task 7)                                                                    |
+| `docs/keyboard-layers.md`                                                                                                                                                           | User doc, linked from `README.md`                                                          |
+
+## 4. Key decisions
+
+**D1. Positional keys, live legends.** A mapping is keyed by the physical virtual keycode (`kVK_ANSI_J`), exactly as firmware keys a matrix position. The diagram draws each key's legend through `UCKeyTranslate` for the current input source, so a Dvorak or AZERTY user sees their own letters on the right keys, and switching input sources never moves a layer.
+
+**D2. Rewrite in place; post only when unavoidable.** For a key or key + modifiers output, the tap changes the keycode and flags of the real event. Timestamps, autorepeat and the event source all stay real, and every downstream filter treats it as hardware. Only outputs that are not a keyboard event get posted as new events: media, volume and brightness keys (`NSEvent.otherEvent(.systemDefined, subtype 8)`), with the original swallowed. Posted events are tagged with a new `OwnKeyEvent.keyLayerMarker` so Keyboard Debounce and Quit Protection leave them alone.
+
+**D3. Every key on a layer is in one of three states,** shown on the diagram exactly as Keychron Launcher shows them:
+
+| State            | Diagram       | Behaviour                                                          | QMK       |
+| ---------------- | ------------- | ------------------------------------------------------------------ | --------- |
+| Normal (default) | dim ▽         | Falls through to the layer below, finally the base: types normally | `KC_TRNS` |
+| Blank            | empty cap     | Does nothing while the layer is held                               | `KC_NO`   |
+| Assigned         | output legend | Sends its output                                                   | any       |
+
+New layers start with every key Normal (Dave's answer to Q4). Three one-click **layer actions** sit beside the diagram:
+
+- **Blank unset keys:** every Normal key becomes Blank. This is what Dave's Q11 layer 1 does.
+- **Restore normal keys:** every Blank key becomes Normal again. Assigned keys are untouched.
+- **Clear layer:** every key back to Normal; asks first, and is undoable with ⌘Z while the page is open.
+
+Blank is stored as `LayerOutput.blocked`, so "Restore" just removes those mappings. Modifier keys and the layer's own trigger are never blanked; a blank Shift would break D4.1.
+
+**D4. Shortcut combos (the tricky part), stated as rules:**
+
+1. Physical modifiers held alongside the layer key **merge** into the output. Caps + ⇧ + J sends ⇧ + ←.
+2. An output can carry its own modifiers. Caps + U → ⌘ + ⌥ + ← (previous tab), which also merges with held ones unless the key is marked **Exact** (then held modifiers are dropped).
+3. With the layer key up, nothing is touched. ⌘ + J stays ⌘ + J.
+4. A mapping may be restricted by a physical-modifier condition: "only when ⌥ is held" (Caps + ⌥ + J → Home). This is the one rule-like escape hatch, and it lives in the key's popover under **More**, never on the main surface. It is stored as `LayerMapping.whenModifiers`.
+5. Output is resolved at key-down and remembered per physical key. Key-up and autorepeat use the remembered output, so changing layers or modifiers mid-press never strands a key.
+6. A layer key never contributes its own modifier flag, even when it is physically a modifier (S7). Right ⌘ as a layer key is no longer ⌘.
+
+**D5. Layer modes (per layer), default Hold:**
+
+| Mode in UI               | QMK  | Behaviour                                                    |
+| ------------------------ | ---- | ------------------------------------------------------------ |
+| Hold (default)           | `MO` | Active while the layer key is down                           |
+| Hold, double-tap to lock | `TT` | As Hold; a double-tap locks it until the key is tapped again |
+| Toggle                   | `TG` | Each tap turns it on or off                                  |
+
+The layer key's **tap action** is separate and **defaults to nothing** (Dave won't use it). Choices: nothing, Escape, real Caps Lock (only offered when the trigger is Caps Lock), the key's own normal output, or any key or shortcut. A tap is a press and release within `tapTerm` (default 200 ms, adjustable 120–400 ms, shown only when a tap action or a lock mode is set) with no other key pressed in between. With Caps Lock as the trigger, Shift + tap always toggles real Caps Lock, so the caps function is never lost, whatever the tap action is.
+
+**D6. Super Key coexistence.** Both features turn a physical key into a held virtual key through the same `hidutil` table, and both default to Caps Lock.
+
+- **Alternative A (chosen):** extract `HIDKeyMappingCoordinator` (Task 2). Super Key keeps F18; layer keys get F19, F20, F17, F16, F15 and so on, one per trigger. One physical key has one owner. If both features want the same key, the one turned on second shows a conflict banner with "Use ‹other key› instead" and "Take it over" (the other feature then stands down and says so). Combined mode — keys not on the layer get the Super Key modifiers — is an opt-in layer setting, `unsetKeyModifiers`, not a default.
+- **Alternative B (fallback if spike S5 fails):** Layers is hosted inside `SuperKeyService` as a "layer" hold behaviour. That allows a single trigger and no per-device scope, but reuses every hardened path.
+
+**D7. Device scope, per layer key.** A tap cannot tell keyboards apart, but `hidutil --matching` can. Scope is an option on each layer key: **All keyboards** / **Built-in keyboard only** / **External keyboards only**. The default is Built-in only, so a Keychron (whose firmware already has the layers) is never layered twice. Because only the scoped keyboard's layer key becomes F19, other keys from any keyboard are layered while it is held, which is harmless.
+
+**D8. Any key can be the layer key.** The trigger is picked by pressing it ("Press the key to hold for this layer"), with Caps Lock preselected for the first layer.
+
+- **v1, keys that type nothing on their own:** Caps Lock; left and right ⌘ ⌥ ⌃ ⇧ (left-side ones warn that they stop working as modifiers); Escape; Insert/Help, Home, End, Page Up/Down and the right-hand keys on full-size keyboards; the ISO § key and the JIS Eisū/Kana keys. Hold-vs-tap is decided at release, so typing never lags.
+- **Task 12, typing keys** (Space, Tab, letters, `;` home-row style): the key types normally when tapped and becomes the layer key when held. This needs key buffering (QMK's "permissive hold") and is the last task, so v1 ships without it if it proves laggy.
+- **Never:** Fn/Globe (macOS consumes it below the tap), and the Touch ID key.
+
+**D9. Keychron Launcher and VIA import (v1).** No per-board definition files are needed. The export's base layer says what every matrix position is: if `(row 9, col 1)` is `KC_J` on layer 0, then `(row 9, col 1)` on layer 1 is what J does on that layer. Algorithm:
+
+1. Pick the source layer (UI lists layers 1…n) and its base: the lowest layer holding an `MO(n)`, `TT(n)` or `TG(n)` for it (layer 0 for Dave's layer 1, layer 2 for his layer 3).
+2. For each position: base keycode → Mac key via a HID-usage → `kVK` table. **Function keys are out of scope entirely (D11):** a position whose base is F1–F24, a media/brightness code or a vendor code is skipped, and so is any output that is an F-key.
+3. Layer keycode → state: `0` Blank, `1` Normal, basic HID usage → Assigned key, `QK_MODS` range (`0x0100–0x1FFF`) → Assigned key with modifiers, consumer codes → consumer output, anything else (RGB, Bluetooth, macros, custom) → skipped.
+4. The trigger cannot be derived (the base holds `MO(1)` there, not a key), so the sheet asks for it with Caps Lock preselected and notes "On your keyboard this layer had 2 layer keys."
+5. The sheet previews the result on the diagram, lists skipped keys with their reason, and offers "Keep blank keys blank" (default, faithful) or "Turn blank keys into normal keys".
+
+Keychron Launcher JSON (`{"keymap": [[{row, col, val}]]}`) is v1. VIA's `.json` backup (`{"layers": [["KC_ESC", …]]}`, names not numbers, matrix order) parses into the same intermediate and is the second format in Task 10.
+
+**D10. Base layer is read-only.** Editing the base layer would make this a remapper (and duplicate #2742). The base tab shows the keyboard as macOS sees it, with each layer key badged in its layer's colour.
+
+**D11. Function keys are out of scope.** Dave's call: the MacBook top row (brightness, media, Mission Control vs F1–F12, the "Use F1, F2…" setting) is a nest of snakes. No F-key or top-row key is ever a layer key, a mapped key or an output, and the importer skips them with the reason "function keys are not supported". The only F-codes involved are internal: `hidutil` turns a layer key into F18–F20-style virtual codes that never reach an app, as the Super Key already does with F18.
+
+## 5. The editor (the part that matters most)
+
+Benchmarks: Keychron Launcher and VIA/Vial (what Dave already uses, screenshot in this session), Karabiner's simple modifications (a list: the feel to avoid) and Apple's Keyboard Viewer (honest, layout-aware legends).
+
+**Recommendation: a real keyboard diagram, one tab per layer.** A rule list makes layers feel like remaps; a picture of the keyboard whose legends change is what a layer *is*, and it is what Keychron Launcher already taught Dave. The cost is one static geometry table per layout (Task 8), which is small.
+
+```text
+┌─ Keyboard Layers ─────────────────────────────────────────────────────────┐
+│ [■] Enable keyboard layers                                                │
+│                                                                           │
+│  ( Base )  ( ● Navigation )  ( ● Numbers )   [+]     Import…  Presets ▾  │
+│                                                                           │
+│  Navigation · hold ⇪ Caps Lock · built-in keyboard · tap: nothing         │
+│ ┌───────────────────────────────────────────────────────────────────────┐ │
+│ │ esc  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   (top row locked) │ │
+│ │  `                                                       ⌫           │ │
+│ │  ⇥             ⇞               ⇱   ↑   ⇲                             │ │
+│ │ [⇪]            ⇟           ⌫   ←   ↓   →                 ⏎            │ │
+│ │  ▽                         ⌦                             ▽            │ │
+│ │  fn ▽  ▽  ▽              ▽                ▽  ▽  ▽ ▽ ▽                 │ │
+│ └───────────────────────────────────────────────────────────────────────┘ │
+│   ▽ normal key   (empty) blank   ← assigned          Try it: hold ⇪ now   │
+│                                                                           │
+│   Blank unset keys     Restore normal keys     Clear layer…               │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+(Shown with Dave's imported Q11 layer 1 applied: blank keys empty, modifiers and the nav keys left Normal.)
+
+Behaviour:
+
+- **Layer tabs** are coloured chips. The colour is reused on the trigger key, the HUD and the menu. `+` adds a layer and opens its trigger sheet immediately ("Press the key to hold for this layer"), because a layer with no trigger is useless. Right-click a tab to rename, recolour, duplicate or delete it.
+- **Header line** is one sentence describing how the layer works, and every part of it is a control. Click "hold ⇪ Caps Lock" to change the key or the mode, "built-in keyboard" to change the scope, "tap: nothing" to change the tap action.
+- **Keys:** assigned keys show their output legend in the layer colour (←, ⇞, ⌘⌥←, 🔊). Normal keys show a dim ▽ with the base legend faintly underneath. Blank keys are empty caps. The layer key has a filled badge.
+- **Click a key → `KeyAssignmentPopover`:**
+  - It opens listening: "Press the key or shortcut this should send". Pressing ⇧⌘← stores it, reusing `ShortcutRecordingTap` so even system shortcuts can be captured.
+  - Below that, a palette of keys you cannot type on a laptop: arrows, Home/End, Page Up/Down, Forward Delete, media, volume, brightness, Mission Control.
+  - Footer: **Normal** · **Blank** · **More** (Exact modifiers, the D4.4 `whenModifiers` condition).
+  - Multi-select (⇧-click or drag a box) then **Normal** or **Blank** sets many keys at once.
+- **Select by pressing:** while the page is focused, pressing a physical key selects it on the diagram. Arrow keys move the selection; Return opens the popover; Delete makes it Normal; ⌥Delete makes it Blank. The whole editor works from the keyboard.
+- **Try it (live preview):** while the Settings window is key, the diagram follows the engine. Hold Caps and the Navigation tab lights up and pressed keys flash. Nothing is sent to other apps while the popover is listening.
+- **Conflicts are shown in place:** a layer key also used by the Super Key or another layer gets the D6 banner; a layer key hidden by Secure Input gets the paused banner; an output that is itself a layer key is refused in the popover.
+- **Import…** opens `KeychronImportSheet` (D9). **Presets ▾**: "Navigation like Keychron (IJKL + Home/End/Page)", "Arrows on HJKL (Vim)", "Number pad on the right hand". Importing or applying a preset adds a layer; it never overwrites one.
+
+Rejected: a list of "Caps + J → ←" rows (the remapper feel), and a floating full-keyboard overlay while typing (noisy). The HUD covers locked layers, which is the only case where you can lose track.
+
+**HUD:** a small pill near the bottom centre ("● Numbers locked") is shown only while a layer is *locked*, because a held layer is under your finger already. It never appears for Dave's hold-only setup. An option sets it to always show, show for locked layers, or never. The menu bar item also gets a "Layers" submenu listing the layers with a tick on any locked one.
+
+## 6. Engine contract
+
+Used by Tasks 3, 4, 6, 10 and 11. Exact types:
+
+```swift
+struct KeyLayerConfiguration: Codable, Equatable {
+    var layers: [KeyLayer]                 // order = priority, last wins
+    var tapTermMilliseconds: Int           // 120...400, default 200
+    var hudMode: KeyLayerHUDMode           // .lockedOnly default
+}
+struct KeyLayer: Codable, Equatable, Identifiable {
+    var id: UUID; var name: String; var colorIndex: Int
+    var trigger: LayerTrigger?             // nil only while being created
+    var mode: LayerMode                    // .hold (default), .holdDoubleTapToLock, .toggle
+    var tapAction: LayerOutput?            // nil (default) = nothing
+    var unsetKeyModifiers: GlobalShortcutModifiers   // [] default; D6 combined mode
+    var mappings: [LayerMapping]           // absent key = Normal
+}
+struct LayerTrigger: Codable, Equatable { var keyCode: UInt16; var scope: LayerDeviceScope }   // .builtIn default
+struct LayerMapping: Codable, Equatable {
+    var physicalKeyCode: UInt16
+    var whenModifiers: GlobalShortcutModifiers?   // D4.4; nil = any
+    var output: LayerOutput
+}
+enum LayerOutput: Codable, Equatable {
+    case key(keyCode: UInt16, modifiers: GlobalShortcutModifiers, exact: Bool)
+    case consumer(ConsumerKey)             // volume, brightness, media
+    case blocked                           // "Blank"
+}
+extension KeyLayer {
+    func blankingUnsetKeys(allKeyCodes: [UInt16]) -> KeyLayer   // skips modifiers and the trigger
+    func restoringNormalKeys() -> KeyLayer
+    func cleared() -> KeyLayer
+}
+
+struct KeyLayerEngine {
+    enum Event: Equatable {
+        case triggerDown(layerID: UUID, timestamp: UInt64)
+        case triggerUp(layerID: UUID, timestamp: UInt64)
+        case keyDown(keyCode: UInt16, flags: GlobalShortcutModifiers, isRepeat: Bool)
+        case keyUp(keyCode: UInt16)
+        case modifiersChanged(GlobalShortcutModifiers)
+    }
+    enum Decision: Equatable {
+        case pass
+        case swallow
+        case rewrite(keyCode: UInt16, flags: GlobalShortcutModifiers)
+        case postConsumer(ConsumerKey, down: Bool)
+        case postKey(keyCode: UInt16, flags: GlobalShortcutModifiers, down: Bool)   // tap actions, releases on reset
+        case toggleCapsLock
+        case activeLayersChanged(Set<UUID>)
+    }
+    init(configuration: KeyLayerConfiguration)
+    mutating func handle(_ event: Event) -> [Decision]
+    mutating func reset() -> [Decision]    // key-ups for every pressed output, layers cleared
+    var activeLayerIDs: Set<UUID> { get }
+}
+```
+
+## 7. Tasks
+
+### Task 1: Spikes S1–S7
+
+**Files:** scratch branch `spike/keyboard-layers`, never merged. Results go in §9 of this file on `feature/keyboard-layers`.
+
+- [ ] **Step 1:** Build a throwaway tap in the Developer app that maps F19 + J/L/I/K to arrows by in-place rewrite. Run the S1 app matrix and the S2 flags check.
+- [ ] **Step 2:** Run S3 with Keyboard Debounce, Super Key and a ⌘⌥← hot key all enabled, creating the taps in both orders.
+- [ ] **Step 3:** Run S4, S5 and S7 with `hidutil property --get UserKeyMapping` before and after each write, sleep and re-plug.
+- [ ] **Step 4:** Run S6 in a Safari password field and with Terminal's Secure Keyboard Entry.
+- [ ] **Step 5:** Write §9, choose D6 alternative A or B, and commit the doc only:
+
+  ```bash
+  git add docs/superpowers/plans/2026-11-27-keyboard-layers.md
+  git commit -m "docs(layers): record spike results"
+  ```
+
+### Task 2: HID key-mapping coordinator
+
+**Files:**
+
+- Create: `Services/KeyMapping/HIDKeyMappingSupport.swift`, `Services/KeyMapping/HIDKeyMappingCoordinator.swift`
+- Modify: `Services/SuperKey/SuperKeyService.swift` (the `applyMapping` / `performMapping` / guard paths), `Services/SuperKey/SuperKeyMappingGuard.swift`, `build.sh` (`TEST_SOURCES`)
+- Test: `Tests/HIDKeyMappingTests.swift`
+
+**Interfaces:**
+
+- Produces:
+  - `enum HIDMappingOwner: String { case superKey, keyLayers }`
+  - `struct HIDMappingEntry: Equatable { let src: UInt64; let dst: UInt64; let scope: LayerDeviceScope }`
+  - `HIDKeyMappingSupport.merged(current: [HIDMappingEntry], owned: [HIDMappingOwner: [HIDMappingEntry]]) -> [HIDMappingEntry]`
+  - `HIDKeyMappingCoordinator.shared.set(_ entries: [HIDMappingEntry], for owner: HIDMappingOwner, completion: @escaping (SuperKeyMappingResult) -> Void)`
+  - `HIDKeyMappingCoordinator.shared.clear(_ owner: HIDMappingOwner, synchronously: Bool)`
+- Persists `DefaultsKey.hidMappingOwnedEntries` (JSON keyed by owner), which replaces `superKeyMappingApplied` and `superKeyMappedSource`. Migration: an old `superKeyMappingApplied == true` becomes a `superKey` entry on first launch.
+
+- [ ] **Step 1: Write failing tests** in `HIDKeyMappingTests`:
+  - `merge keeps foreign entries and replaces only the owner's own`
+  - `clearing one owner leaves the other's entries`
+  - `two owners claiming one src is refused for the later owner` (returns `.failed(.foreignMapping)`)
+  - `built-in and external scopes for one src are two entries, not a conflict`
+  - `legacy super key marker migrates to an owned entry`
+- [ ] **Step 2:** Run `./build.sh --test-suite=hid-key-mapping`. Expected: compile failure, missing types.
+- [ ] **Step 3:** Implement the support file, then move the queue, readback, guard and wake repair from `SuperKeyService` into the coordinator unchanged in behaviour. The Super Key calls `set(_:for: .superKey)`.
+- [ ] **Step 4:** Run `./build.sh --test-suite=hid-key-mapping` and `./build.sh --test` (the `SuperKeyTapContract` must pass untouched). Expected: PASS.
+- [ ] **Step 5:** Manual: Super Key on, quit, `kill -9`, relaunch; `hidutil property --get UserKeyMapping` is clean each time.
+- [ ] **Step 6: Commit** `refactor(keyboard): share the hid key mapping table between owners`.
+
+### Task 3: Layer model, storage and layer actions
+
+**Files:** Create `Services/KeyLayers/KeyLayerModel.swift`; modify `Core/Defaults.swift`, `build.sh`; test `Tests/KeyLayerModelTests.swift`.
+
+**Interfaces:** produces the §6 model types, plus:
+
+- `KeyLayerConfiguration.load(from: UserDefaults) -> KeyLayerConfiguration`
+- `func save(to: UserDefaults)`
+- `static func sanitized(_ c: KeyLayerConfiguration) -> KeyLayerConfiguration`
+- `DefaultsKey.keyLayersEnabled` (Bool, default `false`) and `DefaultsKey.keyLayersConfiguration` (JSON string, default `Defaults.defaultKeyLayersConfiguration` = one layer named "Navigation" on Caps Lock, scope `.builtIn`, mode `.hold`, no tap action, no mappings).
+
+- [ ] **Step 1: Write failing tests:**
+  - `round trip through json preserves every field`
+  - `unknown trigger key or output decodes to a dropped mapping, not a failed load`
+  - `sanitize clamps tap term to 120...400`
+  - `sanitize drops a second layer using the same trigger and scope`
+  - `sanitize drops a mapping whose output is a layer key`
+  - `corrupt json loads the default configuration`
+  - `blank unset keys blanks every normal key except modifiers and the trigger`
+  - `blank unset keys leaves assigned keys alone`
+  - `restore normal keys removes only blank mappings`
+  - `cleared layer keeps its name, trigger and mode`
+- [ ] **Step 2:** Run `./build.sh --test-suite=key-layer-model`. Expected: FAIL.
+- [ ] **Step 3:** Implement. Encode enums with a `"kind"` discriminator so a later case never breaks an older build's decode.
+- [ ] **Step 4:** Run again. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(layers): add layer model, storage and layer actions`.
+
+### Task 4: Engine
+
+**Files:** Create `Services/KeyLayers/KeyLayerEngine.swift`; modify `build.sh`; test `Tests/KeyLayerEngineTests.swift`.
+
+**Interfaces:** consumes Task 3's types; produces `KeyLayerEngine` exactly as in §6.
+
+- [ ] **Step 1: Write failing tests.** Fixture: layer `nav` on Caps (mode `.hold`, no tap action), J→←, L→→, U→⌘⌥←, Q blank.
+
+  ```swift
+  suite.test("hold maps j to left arrow") {
+      var e = KeyLayerEngine(configuration: .fixture)
+      _ = e.handle(.triggerDown(layerID: nav, timestamp: 0))
+      suite.expectEqual(e.handle(.keyDown(keyCode: kJ, flags: [], isRepeat: false)),
+                        [.rewrite(keyCode: kLeft, flags: [])])
+  }
+  ```
+
+  Further tests, one assertion each:
+  - `physical modifiers merge into the output` (⇧ → `.rewrite(kLeft, [.shift])`)
+  - `exact output drops held modifiers`
+  - `output modifiers merge with held ones` (U with ⇧ → ⌘⌥⇧←)
+  - `release order: trigger up before mapped key up still ends the output` (keyUp J after triggerUp → `.rewrite(kLeft, …)`)
+  - `autorepeat keeps the press-time output after the layer is released`
+  - `key pressed before the trigger keeps its base output`
+  - `normal key passes through` → `.pass`
+  - `blank key is swallowed, down and up`
+  - `unset key gains unsetKeyModifiers when set`
+  - `a modifier used as a layer key adds no flags to other keys`
+  - `whenModifiers mapping wins only with that modifier held`
+  - `higher layer wins; a normal key falls through to the lower active layer`
+  - `quick tap with no tap action does nothing` → `[.swallow]`
+  - `quick tap with a tap action posts it` (`.postKey(kEscape, down: true)`, then `down: false`)
+  - `tap longer than tap term does nothing`
+  - `tap with another key in between does nothing`
+  - `shift tap on caps trigger toggles caps lock` → `.toggleCapsLock`
+  - `double tap locks a holdDoubleTapToLock layer; next tap unlocks`
+  - `hold mode never locks on double tap`
+  - `toggle mode flips on every tap`
+  - `activeLayersChanged is emitted once per change`
+  - `reset releases every pressed output` (two held keys → two `.postKey(…, down: false)`, layers empty)
+- [ ] **Step 2:** Run `./build.sh --test-suite=key-layer-engine`. Expected: FAIL.
+- [ ] **Step 3:** Implement. State: `pressed: [UInt16: Decision]` (resolved at key-down), `heldTriggers: [UUID: UInt64]`, `lockedLayers: Set<UUID>`, `lastTap: [UUID: UInt64]`, `interruptedTriggers: Set<UUID>`. Double-tap window = `tapTerm` × 2.
+- [ ] **Step 4:** Run again. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(layers): add layer engine`.
+
+### Task 5: Output support
+
+**Files:** Create `Services/KeyLayers/KeyLayerOutputSupport.swift`; test cases added to `KeyLayerEngineTests` (same suite).
+
+**Interfaces:**
+
+- `KeyLayerOutputSupport.eventFlags(for keyCode: UInt16, modifiers: GlobalShortcutModifiers) -> CGEventFlags` adds `.maskSecondaryFn` / `.maskNumericPad` per S2 results.
+- `enum ConsumerKey: String, Codable, CaseIterable` with `var nxKeyType: Int32` (volume up/down/mute, brightness up/down, play, next, previous, illumination up/down, Mission Control, Launchpad).
+- `KeyLayerOutputSupport.keyCode(forHIDUsage: UInt16) -> UInt16?` and the reverse, used by the importer (Task 10) and the coordinator (Task 2).
+- `KeyLayerOutputSupport.displayLegend(for: LayerOutput, translate: (UInt16) -> String?) -> String`
+
+- [ ] **Step 1:** Write failing tests: `arrow flags include secondary fn and numeric pad`, `letter flags carry only modifiers`, `hid usage 0x0D is kVK_ANSI_J and back`, `legend for cmd option left is ⌘⌥←`, `legend falls back to key name when translate returns nil`.
+- [ ] **Step 2:** Run, expect FAIL. **Step 3:** Implement. **Step 4:** Run, expect PASS.
+- [ ] **Step 5: Commit** `feat(layers): add output flags, legends and key tables`.
+
+### Task 6: KeyLayersService
+
+**Files:** Create `Services/KeyLayers/KeyLayersService.swift`; modify `Services/OwnKeyEvent.swift` (add `keyLayerMarker: Int64 = 0x4C415952`, "LAYR"), `Services/MouseExceptions/MouseAppExceptionSupport.swift` (add `case keyLayers`), `Services/KeyboardDebounce/KeyboardDebounceService.swift` and `Services/QuitProtection/` (skip the marker); test cases in `Tests/KeyLayerEngineTests.swift` for the pure status mapping.
+
+**Interfaces:**
+
+- `final class KeyLayersService: ObservableObject { static let shared }`
+- `@Published private(set) var status: KeyLayersStatus` (`.off`, `.running`, `.pausedForApplication`, `.pausedForSecureInput(holder: String?)`, `.failed(SuperKeyMappingFailure)`)
+- `@Published private(set) var activeLayerIDs: Set<UUID>` (main thread, coalesced)
+- `@Published private(set) var lastPressedKeyCode: UInt16?` (only while the Settings window is open)
+- `func syncWithPreferences()`, `func suspend()`
+- `KeyLayersSupport.status(enabled:trusted:paused:secureInput:failure:) -> KeyLayersStatus` (pure)
+
+Behaviour to copy from `SuperKeyService`, not reinvent: a dedicated `userInteractive` tap thread, `SessionActivity.shared.onChange`, `tapShouldRun` + `disabledTapRecovery`, the held-key watchdog using `heldKeyTimeout`, wake re-confirmation, and `MouseAppExceptions` source tracking. Secure Input comes from the existing `SecureInputMonitor`. Layer keys get F19, F20, F17, F16, F15 in layer order through `HIDKeyMappingCoordinator.set(_:for: .keyLayers)`, each with its own scope (D7). Tap placement follows the S3 result.
+
+- [ ] **Step 1:** Write failing tests: `secure input holder maps to the paused status`, `exception pause outranks running`, `mapping failure outranks paused`.
+- [ ] **Step 2:** Run, expect FAIL. **Step 3:** Implement. **Step 4:** Run `./build.sh --test`, expect PASS.
+- [ ] **Step 5:** Manual M1–M4 (§8) on the Developer build.
+- [ ] **Step 6: Commit** `feat(layers): add keyboard layers service`.
+
+### Task 7: Feature wiring and strings
+
+**Files:** Every catalog file in `reference_vorssaint_conventions`: `FeatureCatalog`, `FeaturePresets`, `FeatureRuntime`, `AppDelegate`, `ReleaseChangeAliases`, `FeatureHubSettings`, `FeatureVisibilitySupport` (new `SettingsSectionAnchor.keyLayers`), `CleaningModeManager`, `SelfUninstall`, `SettingsDirectory`, `SettingsBackupSupport`. Create `Core/KeyLayersStrings.swift`. Tests: `FeatureCatalogTests` (count and raw-value list).
+
+- [ ] **Step 1:** Update `FeatureCatalogTests` with `keyboardLayers`. Run `./build.sh --test-suite=features`, expect FAIL.
+- [ ] **Step 2:** Add the case and fix every switch the compiler flags. `permissions` = Accessibility; `installedByDefault` = false; group = Mouse and keyboard.
+- [ ] **Step 3:** Write `KeyLayersStrings` for all 15 languages, with curly apostrophes.
+- [ ] **Step 4:** Run `./build.sh --test`. Expected: PASS, including `SettingsSearchCoverageTests` and `RepositoryFeatureTests`.
+- [ ] **Step 5: Commit** `feat(layers): wire keyboard layers into the feature catalog`.
+
+### Task 8: Settings page and diagram
+
+**Files:** Create `KeyLayersSettings.swift`, `KeyboardDiagramView.swift`, `KeyboardLayoutGeometry.swift`, `KeyAssignmentPopover.swift` under `UI/Settings/KeyLayers/`; test `Tests/KeyboardLayoutGeometryTests.swift`.
+
+**Interfaces:**
+
+- `enum KeyboardLayoutKind { case ansi, iso, jis }`, `KeyboardLayoutKind.current() -> KeyboardLayoutKind` (`KBGetLayoutType(LMGetKbdType())`)
+- `struct KeyCap { let keyCode: UInt16; let frame: CGRect; let isModifier: Bool }`
+- `KeyboardLayoutGeometry.macBook(_ kind: KeyboardLayoutKind) -> [KeyCap]`, in key units (1u = standard key)
+
+- [ ] **Step 1:** Write failing tests: `ansi has 78 keys with unique key codes`, `iso adds the extra key left of z and the tall return`, `jis has eisu and kana`, `no two caps overlap`, `caps lock and every modifier are present in every layout`.
+- [ ] **Step 2:** Run, expect FAIL. **Step 3:** Implement the geometry. **Step 4:** Run, expect PASS.
+- [ ] **Step 5:** Build the page to §5: tabs, the header sentence of controls, the trigger recorder, diagram, popover, multi-select, the three layer actions (Clear asks first; ⌘Z undoes it while the page is open), keyboard navigation, select-by-pressing, live preview, and conflict banners. Every visible string goes through `KeyLayersStrings` and `SettingsDirectory`.
+- [ ] **Step 6:** Manual: VoiceOver reads each key as "J, Left Arrow on Navigation" and "Q, blank on Navigation". Light and dark mode. Window resized to its minimum width (the diagram scales, never clips).
+- [ ] **Step 7: Commit** `feat(layers): add the layer editor`.
+
+### Task 9: Presets, HUD and menu
+
+**Files:** Create `Services/KeyLayers/KeyLayerPresets.swift`, `UI/KeyLayerHUD.swift`; modify the menu bar menu builder. Test cases in `KeyLayerModelTests`.
+
+**Interfaces:** `KeyLayerPresets.all: [KeyLayerPreset]`, `func applying(_ p: KeyLayerPreset, to c: KeyLayerConfiguration) -> KeyLayerConfiguration`.
+
+- [ ] **Step 1:** Write failing tests: `applying a preset adds a layer and never edits existing ones`, `preset whose trigger is taken gets no trigger and is flagged`, `keychron navigation preset matches §10's assigned keys`.
+- [ ] **Step 2:** Run, expect FAIL. **Step 3:** Implement the presets, then the HUD (a non-activating `NSPanel` that ignores the mouse and follows `hudMode`) and a "Layers" submenu. **Step 4:** Run, expect PASS.
+- [ ] **Step 5: Commit** `feat(layers): add presets and the locked layer hud`.
+
+### Task 10: Keychron Launcher and VIA import
+
+**Files:** Create `Services/KeyLayers/KeychronImport.swift`, `UI/Settings/KeyLayers/KeychronImportSheet.swift`; modify `build.sh`; test `Tests/KeychronImportTests.swift` reading `Tests/Fixtures/KeychronQ11Keymap.json` the way `NotchLyricsCorpusTests` reads its fixture (`URL(fileURLWithPath: #filePath)`).
+
+**Interfaces:**
+
+- `struct ImportedKeymap { let layerCount: Int; func baseLayer(for layer: Int) -> Int?; func layer(_ index: Int, blankKeys: ImportBlankKeys) -> ImportedLayer }`
+- `struct ImportedLayer { let mappings: [LayerMapping]; let skipped: [ImportSkip]; let triggerCount: Int }`
+- `enum ImportBlankKeys { case keepBlank, makeNormal }`
+- `KeychronImport.parse(_ data: Data) throws -> ImportedKeymap` (detects Keychron Launcher vs VIA)
+- `ImportSkip { let row: Int; let col: Int; let keycode: UInt16; let reason: ImportSkipReason }` (`.unknownBasePosition`, `.unsupportedKeycode`)
+
+- [ ] **Step 1: Write failing tests** against Dave's fixture, with the values from §10:
+  - `q11 export has 4 layers`
+  - `base of layer 1 is layer 0 and base of layer 3 is layer 2`
+  - `q11 layer 1 maps j k l i to arrows, u o to home end, e d to page up down, h to delete, n to forward delete`
+  - `q11 layer 1 keeps modifiers and the right-hand nav cluster normal`
+  - `q11 layer 1 with keepBlank blanks q, a, z and the number row`
+  - `q11 layer 1 with makeNormal has no blank mappings`
+  - `q11 layer 1 reports 2 layer keys`
+  - `q11 layer 1 skips all 14 top-row positions as function keys, never mapping an f-key`
+  - `lctl(kc_c) imports as control c` (synthetic one-key export)
+  - `via backup with names parses into the same mappings` (synthetic)
+  - `garbage json throws, never crashes`
+- [ ] **Step 2:** Run `./build.sh --test-suite=keychron-import`. Expected: FAIL.
+- [ ] **Step 3:** Implement D9's algorithm.
+- [ ] **Step 4:** Run again. Expected: PASS.
+- [ ] **Step 5:** Build the sheet: an `NSOpenPanel` for `.json`, a layer picker, the trigger recorder (Caps Lock preselected), the blank-keys choice, a diagram preview, and the skipped list. "Import" adds a layer.
+- [ ] **Step 6:** Manual: import Dave's export, then hold Caps on the MacBook and check every §10 key.
+- [ ] **Step 7: Commit** `feat(layers): import layers from keychron launcher and via`.
+
+### Task 11: Super Key conflict and combined mode
+
+**Files:** Modify `KeyLayersService`, `SuperKeyService` (stand down for a key Layers owns), `SuperKeySettings`, `KeyLayersSettings`. Tests in `KeyLayerEngineTests` and `SuperKeyTapContract` (new case only).
+
+- [ ] **Step 1:** Write failing tests: `turning on the second feature on a shared key reports a conflict, not a takeover`, `take over makes the other feature stand down and say so`, `turning layers off hands the key back to super key`, `combined mode adds super modifiers only to unset keys`.
+- [ ] **Step 2:** Run, expect FAIL. **Step 3:** Implement. Nothing is ever taken over silently. **Step 4:** Run `./build.sh --test`, expect PASS.
+- [ ] **Step 5:** Manual M5.
+- [ ] **Step 6: Commit** `feat(layers): resolve layer key conflicts with the super key`.
+
+### Task 12: Typing keys as layer keys
+
+Last on purpose: v1 ships without it if it makes typing feel slower.
+
+**Files:** Modify `KeyLayerEngine.swift`, `KeyLayersService.swift`, `KeyLayersSettings.swift` (the trigger recorder accepts typing keys, with a "tap types the key" note); tests in `KeyLayerEngineTests`.
+
+**Interfaces:** `LayerTrigger` gains `var tapTypesKey: Bool` (true for typing keys, decoded as false when absent). `KeyLayerEngine.Event` gains `case timer(UInt64)` so the service can fire the tap term without the engine reading a clock.
+
+- [ ] **Step 1: Write failing tests:** with Space as a layer key,
+  - `space tapped alone types a space`
+  - `space held past the tap term then j sends left arrow`
+  - `fast roll space-then-j released space first types space then j` (permissive hold: a key pressed *and released* inside the hold activates the layer; one still held when Space lifts does not)
+  - `space autorepeat never happens while held as a layer key`
+  - `buffered keys are released in order on reset`
+- [ ] **Step 2:** Run, expect FAIL. **Step 3:** Implement buffering in the engine: while a typing-key trigger is undecided, swallow and queue following key-downs, and replay them as `.postKey` once decided. **Step 4:** Run, expect PASS.
+- [ ] **Step 5:** Manual: type a paragraph at speed with Space as a layer key. No dropped or reordered letters.
+- [ ] **Step 6: Commit** `feat(layers): allow typing keys as layer keys`.
+
+### Task 13: Docs and the hardware pass
+
+**Files:** Create `docs/keyboard-layers.md` (what it is, the editor, D4's combo rules, import, the Secure Input limit, the Karabiner conflict note); link it from `README.md`.
+
+- [ ] **Step 1:** Write the doc. Run `npx markdownlint-cli 'docs/**/*.md'` with MD013, MD033 and MD041 disabled. Expected: no errors.
+- [ ] **Step 2:** Run all of §8 on the MacBook built-in keyboard and the Keychron Q11. Record the Mac, macOS version and results in §9.
+- [ ] **Step 3:** Run `./build.sh` (zero new warnings), `./build/VorssaintDeveloper --selftest` and `./build.sh --test`.
+- [ ] **Step 4: Commit** `docs(layers): document keyboard layers`.
+
+## 8. Manual checks
+
+| ID  | Check                                                                                                                                        |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1  | Caps + §10 keys in TextEdit, Xcode, Terminal, Safari, VS Code; ⇧ selects, ⌘ and ⌥ jump; hold J repeats                                       |
+| M2  | Tap Caps with no tap action does nothing; ⇧ + tap Caps toggles Caps Lock and its LED; a locking layer locks, shows the HUD and unlocks       |
+| M3  | Built-in scope with the Q11 plugged in: the Q11's own Caps (its `MO(1)`) and firmware layers behave exactly as without Vorssaint             |
+| M4  | Quit, `kill -9`, uninstall, Cleaning Mode, fast user switch, sleep while Caps is held: Caps works normally afterwards, `hidutil` table clean |
+| M5  | Super Key on Caps, then Layers on Caps: conflict banner; "Take it over" works; turning Layers off gives Caps back to the Super Key           |
+| M6  | Safari password field and Terminal Secure Keyboard Entry: status says paused; layers resume when focus leaves                                |
+| M7  | Karabiner-Elements running: page warns that both are rewriting keys                                                                          |
+| M8  | App exception (for example a game or Screen Sharing) pauses layers in that app only                                                          |
+| M9  | Right ⌘ as a second layer key: Right ⌘ + Q never quits; left ⌘ + Q still does                                                                |
+| M10 | Blank unset keys, Restore normal keys and Clear layer each do what D3 says, and ⌘Z undoes Clear                                              |
+
+## 9. Spike results and status
+
+Empty until Task 1 is done.
+
+## 10. Reference: Dave's Keychron Q11 layer 1
+
+Decoded from `Tests/Fixtures/KeychronQ11Keymap.json` against layer 0 (the macOS base). Layer 1 is held by `MO(1)` at two positions: Caps Lock `(3,1)` and the right-hand bottom key `(11,3)` beside right ⌘. Layers 2 and 3 are the Windows pair of the same.
+
+| Key (base)                       | Layer 1                 |
+| -------------------------------- | ----------------------- |
+| E                                | Page Up                 |
+| D                                | Page Down               |
+| U                                | Home                    |
+| I                                | Up Arrow                |
+| O                                | End                     |
+| H                                | Delete (Backspace)      |
+| J                                | Left Arrow              |
+| K                                | Down Arrow              |
+| L                                | Right Arrow             |
+| N                                | Forward Delete          |
+| Top row (brightness … volume up) | F1 … F12 (skipped, D11) |
+| Modifiers, Space, nav cluster    | Normal (`KC_TRNS`)      |
+| Every other key                  | Blank (`KC_NO`)         |
+| Two RGB keys                     | RGB toggle (skipped)    |
