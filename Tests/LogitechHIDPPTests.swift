@@ -138,16 +138,13 @@ enum LogitechHIDPPTests {
                      "diverted-button events list every held control; all zeros releases everything")
 
         for divert in [false, true] {
-            for raw in [false, true] {
-                let call = HIDPPRequest.setReporting(index: 0x0D, cid: 0x00C3, divert: divert, rawXY: raw)
-                suite.expect(call.parameters[2] & 0x0C == 0,
-                             "setCidReporting never touches persistent diversion (divert \(divert), rawXY \(raw))")
-            }
+            let call = HIDPPRequest.setReporting(index: 0x0D, cid: 0x00C3, divert: divert)
+            suite.expect(call.parameters[2] & 0x0C == 0,
+                         "setCidReporting never touches persistent diversion (divert \(divert))")
         }
-        suite.expect(HIDPPRequest.setReporting(index: 0x0D, cid: 0x00C3, divert: true).parameters == [0x00, 0xC3, 0x03, 0, 0]
-                        && HIDPPRequest.setReporting(index: 0x0D, cid: 0x00C3, divert: false).parameters == [0x00, 0xC3, 0x02, 0, 0]
-                        && HIDPPRequest.setReporting(index: 0x0D, cid: 0x00C3, divert: true, rawXY: true).parameters[2] == 0x33,
-                     "divert, release and divert-with-raw-XY use flags 0x03, 0x02 and 0x33")
+        suite.expect(HIDPPRequest.setReporting(index: 0x0D, cid: 0x00C3, divert: true).parameters == [0x00, 0xC3, 0x23, 0, 0]
+                        && HIDPPRequest.setReporting(index: 0x0D, cid: 0x00C3, divert: false).parameters == [0x00, 0xC3, 0x22, 0, 0],
+                     "divert and release use 0x23 and 0x22, always switching raw XY off so the pointer keeps moving")
 
         let dpi = HIDPPParse.dpiRange(frame(0x14, 1, [0x00, 0x00, 0xC8, 0xE0, 0x32, 0x1F, 0x40, 0x00, 0x00]))
         suite.expect(dpi?.minimum == 200 && dpi?.maximum == 8000 && dpi?.values.count == 157
@@ -203,13 +200,6 @@ enum LogitechHIDPPTests {
         suite.expect(LogitechControlSupport.transitions(from: [0x00C3], to: [0x00C4])
                         == [LogitechButtonTransition(button: 5, isDown: false), LogitechButtonTransition(button: 6, isDown: true)],
                      "releases come before presses")
-        suite.expect(LogitechControlSupport.dragButton(held: [0x01A0, 0x00C3]) == 5
-                        && LogitechControlSupport.dragButton(held: []) == nil
-                        && LogitechControlSupport.dragButton(held: [0x0052]) == nil,
-                     "a drag belongs to the lowest held diverted button")
-        suite.expect(HIDPPParse.rawXY(HIDPPFrame(deviceIndex: 2, featureIndex: 0x0D, function: 1, softwareID: 0,
-                                                 parameters: [0x80, 0x00, 0x7F, 0xFF]))! == (-32768, 32767),
-                     "raw XY deltas are signed big-endian")
         suite.expect(LogitechControlSupport.transitions(from: [], to: [0x0052]).isEmpty,
                      "controls without a mapping produce nothing")
         suite.expect(LogitechControlSupport.releaseAll([0x00C3, 0x01A0]).count == 2
@@ -296,19 +286,10 @@ enum LogitechHIDPPTests {
             let session = mouse.makeSession(settings: defaults)
             session.start()
             mouse.deliverAll(to: session)
-            suite.expect(mouse.lastReportingFlags(for: 0x00C3) == 0x33,
-                         "the gesture button is diverted with raw XY so a held drag reaches the app")
-            var motion: [(Int64, Int, Int)] = []
-            session.onMotion = { motion.append(($0, $1, $2)) }
-            session.handle(report: mouse.notification(feature: 0x0D, [0xFF, 0xFB, 0x00, 0x03], function: 1))
-            suite.expect(motion.isEmpty, "movement with nothing held is not a drag")
-            session.handle(report: mouse.notification(feature: 0x0D, [0x00, 0xC3]))
-            session.handle(report: mouse.notification(feature: 0x0D, [0xFF, 0xFB, 0x00, 0x03], function: 1))
-            suite.expect(motion.count == 1 && motion[0] == (5, -5, 3),
-                         "raw movement while the gesture button is held becomes a button 5 drag")
+            suite.expect(mouse.lastReportingFlags(for: 0x00C3) == 0x23,
+                         "the gesture button is diverted with raw XY forced off, so the pointer keeps moving while held")
             session.release()
-            suite.expect(mouse.lastReportingFlags(for: 0x00C3) == 0x22,
-                         "release hands back both the button and its movement")
+            suite.expect(mouse.lastReportingFlags(for: 0x00C3) == 0x22, "release hands the button back")
         }
 
         do {

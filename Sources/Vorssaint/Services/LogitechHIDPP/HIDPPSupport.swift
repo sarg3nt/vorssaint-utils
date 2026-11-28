@@ -199,15 +199,6 @@ enum HIDPPParse {
         return held
     }
 
-    /// Pointer movement while a raw-XY diverted control is held: signed
-    /// big-endian deltas in sensor counts.
-    static func rawXY(_ frame: HIDPPFrame) -> (dx: Int, dy: Int)? {
-        let p = frame.parameters
-        guard p.count >= 4 else { return nil }
-        return (Int(Int16(bitPattern: UInt16(p[0]) << 8 | UInt16(p[1]))),
-                Int(Int16(bitPattern: UInt16(p[2]) << 8 | UInt16(p[3]))))
-    }
-
     /// The control whose reporting a `setCidReporting` reply (from this app or
     /// any other host software) just changed.
     static func reportingChange(_ frame: HIDPPFrame) -> UInt16? {
@@ -318,11 +309,11 @@ enum HIDPPRequest {
     }
 
     /// Temporary diversion only. Bit 2 (persistent divert) would survive in
-    /// the mouse after the app is gone, so it is never set: a crash then heals
-    /// on the mouse's next sleep or power cycle.
-    static func setReporting(index: UInt8, cid: UInt16, divert: Bool, rawXY: Bool = false) -> HIDPPCall {
-        var flags: UInt8 = 0x02 | (divert ? 0x01 : 0)
-        if rawXY { flags |= 0x20 | (divert ? 0x10 : 0) }
+    /// the mouse after the app is gone, so it is never set. Raw XY is always
+    /// written off: with it on, the mouse stops moving the pointer while the
+    /// control is held, and another driver may have left it on.
+    static func setReporting(index: UInt8, cid: UInt16, divert: Bool) -> HIDPPCall {
+        let flags: UInt8 = 0x20 | 0x02 | (divert ? 0x01 : 0)
         return HIDPPCall(featureIndex: index, function: 3,
                          parameters: [UInt8(cid >> 8), UInt8(cid & 0xFF), flags, 0, 0])
     }

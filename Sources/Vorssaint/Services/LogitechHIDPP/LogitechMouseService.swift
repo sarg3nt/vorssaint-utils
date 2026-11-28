@@ -48,6 +48,10 @@ final class LogitechMouseService: ObservableObject {
     private var sessions: [UInt64: [UInt8: LogitechDeviceSession]] = [:]
     private var observers: [NSObjectProtocol] = []
     private var runningAppsObservation: NSKeyValueObservation?
+    /// Synthetic buttons currently down, so moves can become their drags.
+    private var heldButtons: Set<Int64> = []
+    private var dragTap: CFMachPort?
+    private var dragTapSource: CFRunLoopSource?
     private var batteryTimer: Timer?
     private var sessionIsActive = true
     private let eventSource = CGEventSource(stateID: .hidSystemState)
@@ -114,6 +118,8 @@ final class LogitechMouseService: ObservableObject {
         batteryTimer = nil
         allSessions.forEach { $0.release() }
         sessions.removeAll()
+        heldButtons.removeAll()
+        removeDragTap()
         transports.values.forEach { $0.close() }
         transports.removeAll()
         if let manager {
@@ -201,7 +207,6 @@ final class LogitechMouseService: ObservableObject {
             now: { ProcessInfo.processInfo.systemUptime },
             schedule: { delay, block in DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: block) })
         session.onTransitions = { [weak self] in self?.post($0) }
-        session.onMotion = { [weak self] button, dx, dy in self?.postDrag(button: button, dx: dx, dy: dy) }
         session.onChange = { [weak self] in self?.publish() }
         sessions[transport.registryID, default: [:]][deviceIndex] = session
         session.start()
@@ -240,39 +245,60 @@ final class LogitechMouseService: ObservableObject {
             event.setIntegerValueField(.mouseEventButtonNumber, value: transition.button)
             event.setIntegerValueField(.mouseEventClickState, value: 1)
             event.post(tap: .cghidEventTap)
+            if transition.isDown { heldButtons.insert(transition.button) } else { heldButtons.remove(transition.button) }
         }
+        updateDragTap()
     }
 
-    /// Moves the pointer by a held control's raw movement and reports it as a
-    /// drag of that button, the way a real held button would arrive.
-    private func postDrag(button: Int64, dx: Int, dy: Int) {
-        guard AXIsProcessTrusted() else { return }
-        let current = CGEvent(source: nil)?.location ?? .zero
-        let target = Self.clampedToDisplays(CGPoint(x: current.x + CGFloat(dx), y: current.y + CGFloat(dy)))
-        guard let event = CGEvent(mouseEventSource: eventSource, mouseType: .otherMouseDragged,
-                                  mouseCursorPosition: target, mouseButton: .center) else { return }
+    // MARK: Held-button drags
+
+    /// macOS turns real pointer movement into drags only for buttons it saw
+    /// go down at the hardware level, and a posted press is not one of them.
+    /// While a diverted control is held, a tap at the head of the HID stream
+    /// relabels each move as a drag of that button, so the Spaces gesture and
+    /// any app see exactly what a mouse with that button would send. The tap
+    /// exists only while a button is held.
+    private func updateDragTap() {
+        if heldButtons.isEmpty {
+            removeDragTap()
+            return
+        }
+        guard dragTap == nil else { return }
+        let mask = CGEventMask(1 << CGEventType.mouseMoved.rawValue)
+        guard let tap = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                          eventsOfInterest: mask, callback: Self.dragTapCallback,
+                                          userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return }
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        dragTap = tap
+        dragTapSource = source
+    }
+
+    private func removeDragTap() {
+        guard let tap = dragTap else { return }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        if let source = dragTapSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        CFMachPortInvalidate(tap)
+        dragTap = nil
+        dragTapSource = nil
+    }
+
+    private static let dragTapCallback: CGEventTapCallBack = { _, type, event, info in
+        guard let info else { return Unmanaged.passUnretained(event) }
+        let service = Unmanaged<LogitechMouseService>.fromOpaque(info).takeUnretainedValue()
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap = service.dragTap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+        guard type == .mouseMoved, let button = service.heldButtons.min() else {
+            return Unmanaged.passUnretained(event)
+        }
+        event.type = .otherMouseDragged
         event.setIntegerValueField(.mouseEventButtonNumber, value: button)
-        event.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx))
-        event.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy))
-        event.post(tap: .cghidEventTap)
-    }
-
-    private static func clampedToDisplays(_ point: CGPoint) -> CGPoint {
-        var count: UInt32 = 0
-        var displays = [CGDirectDisplayID](repeating: 0, count: 16)
-        guard CGGetActiveDisplayList(16, &displays, &count) == .success, count > 0 else { return point }
-        let bounds = displays.prefix(Int(count)).map(CGDisplayBounds)
-        if bounds.contains(where: { $0.contains(point) }) { return point }
-        // Off every display: stop at the nearest edge of the closest one.
-        let nearest = bounds.min { distance(point, $0) < distance(point, $1) }!
-        return CGPoint(x: min(max(point.x, nearest.minX), nearest.maxX - 1),
-                       y: min(max(point.y, nearest.minY), nearest.maxY - 1))
-    }
-
-    private static func distance(_ point: CGPoint, _ rect: CGRect) -> CGFloat {
-        let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
-        let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
-        return dx * dx + dy * dy
+        return Unmanaged.passUnretained(event)
     }
 
     private func publish() {

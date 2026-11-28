@@ -37,19 +37,29 @@ struct LogitechMouseSection: View {
             if enabled {
                 VStack(alignment: .leading, spacing: 12) {
                     status
-                    Divider()
-                    buttons
-                    Divider()
-                    dpiSettings
-                    Divider()
-                    wheelSettings
-                    Toggle(text.thumbwheelInvert, isOn: $thumbwheelInverted)
-                        .onChange(of: thumbwheelInverted) { _, _ in apply() }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Divider()
+                        buttons
+                        Divider()
+                        dpiSettings
+                        Divider()
+                        wheelSettings
+                        Toggle(text.thumbwheelInvert, isOn: $thumbwheelInverted)
+                            .onChange(of: thumbwheelInverted) { _, _ in apply() }
+                    }
+                    // Nothing below reaches the mouse while another driver owns
+                    // it or macOS refuses access, so none of it can be changed.
+                    .disabled(isBlocked)
+                    .opacity(isBlocked ? 0.45 : 1)
                 }
                 .padding(.leading, settingsRowTextInset)
             }
         }
         .settingsSectionAnchor(.logitechMouse, cornerRadius: 16)
+    }
+
+    private var isBlocked: Bool {
+        service.conflictingApp != nil || service.accessState != .ok
     }
 
     private func apply() {

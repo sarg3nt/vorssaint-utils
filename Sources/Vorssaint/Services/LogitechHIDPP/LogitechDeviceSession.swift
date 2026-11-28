@@ -75,11 +75,7 @@ final class LogitechDeviceSession {
 
     /// Synthetic button presses and releases to post, in order.
     var onTransitions: (([LogitechButtonTransition]) -> Void)?
-    /// Pointer movement while a diverted control is held. Raw-XY diversion
-    /// sends that movement here instead of to the cursor, so it can come back
-    /// as drags of the held button (macOS never turns real movement into a
-    /// drag of a button it did not see go down).
-    var onMotion: ((_ button: Int64, _ dx: Int, _ dy: Int) -> Void)?
+
     /// Anything shown in the settings card or battery list changed.
     var onChange: (() -> Void)?
 
@@ -151,8 +147,7 @@ final class LogitechDeviceSession {
     func release() {
         if let index = features[.reprogControlsV4] {
             for control in divertedControls {
-                _ = transport.send(frame(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false,
-                                                                   rawXY: hasRawXY(control))))
+                _ = transport.send(frame(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false)))
             }
         }
         divertedControls = []
@@ -206,10 +201,6 @@ final class LogitechDeviceSession {
             let transitions = LogitechControlSupport.transitions(from: held, to: now)
             held = now
             if !transitions.isEmpty { onTransitions?(transitions) }
-        } else if frame.featureIndex == features[.reprogControlsV4], frame.function == 1,
-                  let button = LogitechControlSupport.dragButton(held: held),
-                  let motion = HIDPPParse.rawXY(frame), motion.dx != 0 || motion.dy != 0 {
-            onMotion?(button, motion.dx, motion.dy)
         } else if frame.featureIndex == features[.unifiedBattery], frame.function == 0,
                   let battery = HIDPPParse.unifiedBattery(frame) {
             self.battery = battery
@@ -227,8 +218,7 @@ final class LogitechDeviceSession {
               let control = divertedControls.first(where: { $0.rawValue == cid }),
               let index = features[.reprogControlsV4] else { return }
         if limiter.allow(at: now()) {
-            request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true,
-                                              rawXY: hasRawXY(control))) { _ in }
+            request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true)) { _ in }
         } else {
             divertedControls = []
             releaseHeld()
@@ -399,12 +389,10 @@ final class LogitechDeviceSession {
                 let releases = LogitechControlSupport.releaseAll(held.intersection([control.rawValue]))
                 held.remove(control.rawValue)
                 if !releases.isEmpty { onTransitions?(releases) }
-                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false,
-                                                  rawXY: hasRawXY(control))) { _ in }
+                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: false)) { _ in }
             }
             for control in added {
-                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true,
-                                                  rawXY: hasRawXY(control))) { _ in }
+                request(HIDPPRequest.setReporting(index: index, cid: control.rawValue, divert: true)) { _ in }
             }
             divertedControls = wanted
         }
@@ -449,10 +437,6 @@ final class LogitechDeviceSession {
             state = features[.reprogControlsV4] == nil ? .unsupported : .ready
         }
         onChange?()
-    }
-
-    private func hasRawXY(_ control: LogitechControl) -> Bool {
-        availableControls.contains { $0.cid == control.rawValue && $0.hasRawXY }
     }
 
     // MARK: Requests

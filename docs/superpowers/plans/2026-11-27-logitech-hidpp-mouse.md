@@ -178,9 +178,9 @@ The probe is a throwaway Swift CLI, not part of the repo. It lives at `/private/
   - [ ] **H6:** Run `killall -9 VorssaintDeveloper` (the executable name). The button stays dead until a mouse power cycle; after relaunching, it's diverted again.
   - [ ] **H7:** Launch BetterMouse. The card shows the conflict; quitting BetterMouse brings the feature back. *Round 1 failed: BetterMouse is a menu bar app and launch notifications skip those. Now watches `runningApplications` by KVO.*
   - [x] **H8:** DPI slider changes pointer speed; ratchet on/off, the free spin threshold and ratchet force all take effect.
-  - [ ] **H9:** Settings → System monitor → Power: turn on **Peripheral battery**. The menu bar panel's Power section then lists MX Master 4. A menu bar item is also available.
+  - [x] **H9:** Settings → System monitor → Power: turn on **Peripheral battery**. The menu bar panel's Power section then lists MX Master 4. A menu bar item is also available.
   - [x] **H10:** Thumbwheel horizontal scroll works after leaving BetterMouse (stale diversion reclaimed).
-  - [ ] **H11:** "Reverse thumb wheel direction" flips thumbwheel scrolling, and the setting survives a mouse power cycle.
+  - [x] **H11:** "Reverse thumb wheel direction" flips thumbwheel scrolling, and the setting survives a mouse power cycle.
 - [ ] **Task 10: Hardware verification (BLE).** Pair the mouse over Bluetooth and repeat H1–H10. Note whether macOS asks for Input Monitoring (S1).
 - [ ] **Task 11: Fix-ups from Tasks 9 and 10**, including the S4 fallback if drags don't work.
 - [ ] **Task 12 (optional): Haptic feedback** on diverted press (`0x19B0` fn4). Ship it read-only first.
