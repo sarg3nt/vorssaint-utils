@@ -84,6 +84,9 @@ struct KeyLayersStrings {
     let helpInFront: String
     let helpOpen: String
     let pausedInFront: String
+    let deleteConfirmTitle: String
+    /// %@ is the layer's name.
+    let deleteConfirmMessageFormat: String
 }
 
 extension FeatureStrings {
@@ -183,7 +186,9 @@ extension KeyLayersStrings {
         whenOpen: "While open",
         helpInFront: "Layers pause only while this app is the one you are using. For remote desktop, virtual machines and games.",
         helpOpen: "Layers pause the whole time this app is running, even in the background. For keyboard-sharing apps like Deskflow or Barrier.",
-        pausedInFront: "Paused while a selected app is in front"
+        pausedInFront: "Paused while a selected app is in front",
+        deleteConfirmTitle: "Delete this layer?",
+        deleteConfirmMessageFormat: "“%@” and every key set on it will be removed. This can’t be undone."
     )
 
     static let ptBR = KeyLayersStrings(
@@ -260,7 +265,9 @@ extension KeyLayersStrings {
         whenOpen: "Enquanto aberto",
         helpInFront: "As camadas ficam pausadas só enquanto este app é o que você está usando. Para área de trabalho remota, máquinas virtuais e jogos.",
         helpOpen: "As camadas ficam pausadas o tempo todo em que este app está aberto, mesmo em segundo plano. Para apps de compartilhamento de teclado como Deskflow ou Barrier.",
-        pausedInFront: "Pausadas enquanto um app selecionado está em primeiro plano"
+        pausedInFront: "Pausadas enquanto um app selecionado está em primeiro plano",
+        deleteConfirmTitle: "Apagar esta camada?",
+        deleteConfirmMessageFormat: "“%@” e todas as teclas definidas nela serão removidas. Isso não pode ser desfeito."
     )
 
     static let tr = KeyLayersStrings(
@@ -337,7 +344,9 @@ extension KeyLayersStrings {
         whenOpen: "Açıkken",
         helpInFront: "Katmanlar yalnızca kullandığınız uygulama bu olduğunda duraklatılır. Uzak masaüstü, sanal makineler ve oyunlar için.",
         helpOpen: "Katmanlar bu uygulama çalıştığı sürece, arka planda bile duraklatılır. Deskflow veya Barrier gibi klavye paylaşım uygulamaları için.",
-        pausedInFront: "Seçili bir uygulama öndeyken duraklatıldı"
+        pausedInFront: "Seçili bir uygulama öndeyken duraklatıldı",
+        deleteConfirmTitle: "Bu katman silinsin mi?",
+        deleteConfirmMessageFormat: "“%@” ve üzerinde ayarlanan her tuş kaldırılacak. Bu işlem geri alınamaz."
     )
 
     static let ru = KeyLayersStrings(
@@ -414,7 +423,9 @@ extension KeyLayersStrings {
         whenOpen: "Пока открыта",
         helpInFront: "Слои приостанавливаются, только пока вы работаете именно в этой программе. Для удалённого рабочего стола, виртуальных машин и игр.",
         helpOpen: "Слои приостановлены всё время, пока эта программа запущена, даже в фоне. Для программ общего доступа к клавиатуре, таких как Deskflow или Barrier.",
-        pausedInFront: "Приостановлено, пока выбранное приложение на переднем плане"
+        pausedInFront: "Приостановлено, пока выбранное приложение на переднем плане",
+        deleteConfirmTitle: "Удалить этот слой?",
+        deleteConfirmMessageFormat: "«%@» и все назначенные на нём клавиши будут удалены. Это действие нельзя отменить."
     )
 
     static let es = KeyLayersStrings(
@@ -491,7 +502,9 @@ extension KeyLayersStrings {
         whenOpen: "Mientras esté abierta",
         helpInFront: "Las capas se pausan solo mientras uses esta app. Para escritorio remoto, máquinas virtuales y juegos.",
         helpOpen: "Las capas se pausan todo el tiempo que esta app esté abierta, incluso en segundo plano. Para apps que comparten el teclado, como Deskflow o Barrier.",
-        pausedInFront: "En pausa mientras una app seleccionada esté en primer plano"
+        pausedInFront: "En pausa mientras una app seleccionada esté en primer plano",
+        deleteConfirmTitle: "¿Eliminar esta capa?",
+        deleteConfirmMessageFormat: "Se eliminarán «%@» y todas las teclas configuradas en ella. Esta acción no se puede deshacer."
     )
 
     static let sk = KeyLayersStrings(
@@ -568,7 +581,9 @@ extension KeyLayersStrings {
         whenOpen: "Keď je otvorená",
         helpInFront: "Vrstvy sa pozastavia, len kým používate práve túto aplikáciu. Pre vzdialenú plochu, virtuálne počítače a hry.",
         helpOpen: "Vrstvy sú pozastavené po celý čas, kým je táto aplikácia spustená, aj na pozadí. Pre aplikácie na zdieľanie klávesnice, ako Deskflow alebo Barrier.",
-        pausedInFront: "Pozastavené, kým je vybraná aplikácia v popredí"
+        pausedInFront: "Pozastavené, kým je vybraná aplikácia v popredí",
+        deleteConfirmTitle: "Vymazať túto vrstvu?",
+        deleteConfirmMessageFormat: "„%@“ a všetky klávesy nastavené na nej budú odstránené. Túto akciu nie je možné vrátiť späť."
     )
 
     static let de = KeyLayersStrings(
@@ -645,7 +660,9 @@ extension KeyLayersStrings {
         whenOpen: "Solange geöffnet",
         helpInFront: "Ebenen pausieren nur, während du diese App verwendest. Für Remote-Desktop, virtuelle Maschinen und Spiele.",
         helpOpen: "Ebenen pausieren, solange diese App läuft, auch im Hintergrund. Für Apps zum Teilen der Tastatur wie Deskflow oder Barrier.",
-        pausedInFront: "Pausiert, solange eine ausgewählte App im Vordergrund ist"
+        pausedInFront: "Pausiert, solange eine ausgewählte App im Vordergrund ist",
+        deleteConfirmTitle: "Diese Ebene löschen?",
+        deleteConfirmMessageFormat: "„%@“ und alle darauf festgelegten Tasten werden entfernt. Das kann nicht rückgängig gemacht werden."
     )
 
     static let fr = KeyLayersStrings(
@@ -722,7 +739,9 @@ extension KeyLayersStrings {
         whenOpen: "Tant qu’ouverte",
         helpInFront: "Les couches sont en pause uniquement lorsque vous utilisez cette app. Pour le bureau à distance, les machines virtuelles et les jeux.",
         helpOpen: "Les couches sont en pause tant que cette app est ouverte, même en arrière-plan. Pour les apps de partage de clavier comme Deskflow ou Barrier.",
-        pausedInFront: "En pause tant qu’une app sélectionnée est au premier plan"
+        pausedInFront: "En pause tant qu’une app sélectionnée est au premier plan",
+        deleteConfirmTitle: "Supprimer cette couche\u{00A0}?",
+        deleteConfirmMessageFormat: "«\u{00A0}%@\u{00A0}» et toutes les touches définies dessus seront supprimées. Cette action est irréversible."
     )
 
     static let it = KeyLayersStrings(
@@ -799,7 +818,9 @@ extension KeyLayersStrings {
         whenOpen: "Finché aperta",
         helpInFront: "I livelli sono in pausa solo mentre stai usando questa app. Per desktop remoto, macchine virtuali e giochi.",
         helpOpen: "I livelli sono in pausa per tutto il tempo in cui questa app è in esecuzione, anche in background. Per le app di condivisione della tastiera come Deskflow o Barrier.",
-        pausedInFront: "In pausa mentre un’app selezionata è in primo piano"
+        pausedInFront: "In pausa mentre un’app selezionata è in primo piano",
+        deleteConfirmTitle: "Eliminare questo livello?",
+        deleteConfirmMessageFormat: "«%@» e tutti i tasti impostati su di esso verranno rimossi. L’operazione non può essere annullata."
     )
 
     static let ja = KeyLayersStrings(
@@ -876,7 +897,9 @@ extension KeyLayersStrings {
         whenOpen: "開いている間",
         helpInFront: "このアプリを使用している間だけレイヤーが一時停止します。リモートデスクトップ、仮想マシン、ゲーム向けです。",
         helpOpen: "このアプリの実行中は、バックグラウンドでもずっとレイヤーが一時停止します。DeskflowやBarrierなどのキーボード共有アプリ向けです。",
-        pausedInFront: "選択したAppが最前面にある間は一時停止中"
+        pausedInFront: "選択したAppが最前面にある間は一時停止中",
+        deleteConfirmTitle: "このレイヤーを削除しますか？",
+        deleteConfirmMessageFormat: "「%@」とそこに設定されたすべてのキーが削除されます。この操作は取り消せません。"
     )
 
     static let ko = KeyLayersStrings(
@@ -953,7 +976,9 @@ extension KeyLayersStrings {
         whenOpen: "열려 있는 동안",
         helpInFront: "이 앱을 사용하고 있는 동안에만 레이어가 일시 정지됩니다. 원격 데스크톱, 가상 머신, 게임용입니다.",
         helpOpen: "이 앱이 실행되는 동안에는 백그라운드에서도 계속 레이어가 일시 정지됩니다. Deskflow나 Barrier 같은 키보드 공유 앱용입니다.",
-        pausedInFront: "선택한 앱이 앞에 있는 동안 일시 정지됨"
+        pausedInFront: "선택한 앱이 앞에 있는 동안 일시 정지됨",
+        deleteConfirmTitle: "이 레이어를 삭제하겠습니까?",
+        deleteConfirmMessageFormat: "‘%@’ 및 여기에 설정된 모든 키가 삭제됩니다. 이 작업은 실행 취소할 수 없습니다."
     )
 
     static let zhHans = KeyLayersStrings(
@@ -1030,7 +1055,9 @@ extension KeyLayersStrings {
         whenOpen: "打开时",
         helpInFront: "仅当你正在使用此 App 时，层才会暂停。适用于远程桌面、虚拟机和游戏。",
         helpOpen: "只要此 App 在运行，即使在后台，层也会一直暂停。适用于 Deskflow 或 Barrier 等键盘共享 App。",
-        pausedInFront: "所选 App 位于最前面期间已暂停"
+        pausedInFront: "所选 App 位于最前面期间已暂停",
+        deleteConfirmTitle: "删除此层？",
+        deleteConfirmMessageFormat: "“%@”及其上设置的所有按键都将被移除。此操作无法撤销。"
     )
 
     static let zhTW = KeyLayersStrings(
@@ -1107,7 +1134,9 @@ extension KeyLayersStrings {
         whenOpen: "開啟時",
         helpInFront: "僅當你正在使用此 App 時，層才會暫停。適用於遠端桌面、虛擬機器和遊戲。",
         helpOpen: "只要此 App 在執行，即使在背景，層也會一直暫停。適用於 Deskflow 或 Barrier 等鍵盤共享 App。",
-        pausedInFront: "所選 App 位於最前方期間已暫停"
+        pausedInFront: "所選 App 位於最前方期間已暫停",
+        deleteConfirmTitle: "要刪除此層嗎？",
+        deleteConfirmMessageFormat: "「%@」及其上設定的所有按鍵都會被移除。此動作無法復原。"
     )
 
     static let zhHK = KeyLayersStrings(
@@ -1184,7 +1213,9 @@ extension KeyLayersStrings {
         whenOpen: "開住嘅時候",
         helpInFront: "只有喺你用緊呢個 App 嘅時候，層先會暫停。適用於遠端桌面、虛擬機器同遊戲。",
         helpOpen: "只要呢個 App 運行緊，就算喺背景，層都會一直暫停。適用於 Deskflow 或 Barrier 等鍵盤共享 App。",
-        pausedInFront: "所選 App 喺最前面期間已暫停"
+        pausedInFront: "所選 App 喺最前面期間已暫停",
+        deleteConfirmTitle: "要刪除呢層嗎？",
+        deleteConfirmMessageFormat: "「%@」同埋上面設定嘅所有按鍵都會被移除。呢個動作冇得復原。"
     )
 
     static let uk = KeyLayersStrings(
@@ -1261,6 +1292,8 @@ extension KeyLayersStrings {
         whenOpen: "Поки відкрита",
         helpInFront: "Шари призупиняються, лише поки ви працюєте саме в цій програмі. Для віддаленого робочого столу, віртуальних машин та ігор.",
         helpOpen: "Шари призупинено весь час, поки ця програма запущена, навіть у фоні. Для програм спільного використання клавіатури, як-от Deskflow або Barrier.",
-        pausedInFront: "Призупинено, поки вибрана програма на передньому плані"
+        pausedInFront: "Призупинено, поки вибрана програма на передньому плані",
+        deleteConfirmTitle: "Видалити цей шар?",
+        deleteConfirmMessageFormat: "«%@» і всі призначені на ньому клавіші буде видалено. Цю дію не можна скасувати."
     )
 }

@@ -20,6 +20,7 @@ struct KeyLayersSettings: View {
     @State private var selectedLayerID: UUID?
     @State private var editingKey: UInt16?
     @State private var confirmingClear = false
+    @State private var confirmingDelete = false
     @State private var importState: ImportState?
     @State private var importError = false
 
@@ -315,13 +316,19 @@ struct KeyLayersSettings: View {
         }
         HStack {
             Spacer()
-            Button(text.deleteLayer, role: .destructive) {
-                editingKey = nil
-                configuration.layers.removeAll { $0.id == id }
-                selectedLayerID = configuration.layers.first?.id
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
+            Button(text.deleteLayer, role: .destructive) { confirmingDelete = true }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .confirmationDialog(text.deleteConfirmTitle, isPresented: $confirmingDelete) {
+                    Button(text.deleteLayer, role: .destructive) {
+                        editingKey = nil
+                        configuration.layers.removeAll { $0.id == id }
+                        selectedLayerID = configuration.layers.first?.id
+                    }
+                    Button(text.cancel, role: .cancel) {}
+                } message: {
+                    Text(String(format: text.deleteConfirmMessageFormat, layer.wrappedValue.name))
+                }
         }
     }
 
