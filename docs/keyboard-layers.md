@@ -37,7 +37,7 @@ The top row (brightness, media and F1–F12) isn't part of layers.
 
 Each layer has its own settings:
 
-- **Layer key.** Caps Lock, any left or right modifier, Escape, Insert, Home, End, Page Up, Page Down, Forward Delete, Keypad Clear, and on European and Japanese keyboards §, 英数 and かな. These keys type nothing on their own, so holding one never delays typing. A left-side modifier used as a layer key stops working as a modifier.
+- **Layer key.** Caps Lock, any left or right modifier, Escape, Insert, Home, End, Page Up, Page Down, Forward Delete, Keypad Clear, and on European and Japanese keyboards §, 英数 and かな. These keys type nothing on their own, so holding one never delays typing. A modifier used as a layer key only switches its layer and no longer works in shortcuts: with Left Control as a layer key, Left Control + C doesn't copy, so use Right Control for shortcuts. The page warns about this for left-side modifiers, which most shortcuts use.
 - **Turns on.** Choose **While held** (the default), **While held; double-tap to lock**, or **Tap to toggle**.
 - **Keyboards.** Choose **Built-in keyboard** (the default), **All keyboards** or **External keyboards**. Keep a keyboard whose firmware already has layers out of scope, so its layers are not applied twice.
 - **Tapped on its own.** What a quick tap of the layer key sends: nothing (the default), Escape, Return, Tab, Delete or Space. With Caps Lock as the layer key, Shift + Caps Lock still turns real Caps Lock on and off. Hidden for **Tap to toggle**, where every tap toggles the layer.
