@@ -238,12 +238,12 @@ extension KeyLayerConfiguration {
         return result
     }
 
-    /// Adds an imported or preset layer on the next free layer key, with the
-    /// next colour.
+    /// Adds a layer with the next colour, on its own layer key if it has one
+    /// (the import sheet lets the user pick) or else on the next free one.
     func appending(_ layer: KeyLayer) -> KeyLayerConfiguration {
         var layer = layer
         layer.colorIndex = layers.count
-        layer.trigger = KeyLayerPresets.firstFreeTrigger(in: self)
+        layer.trigger = layer.trigger ?? KeyLayerPresets.firstFreeTrigger(in: self)
         var result = self
         result.layers.append(layer)
         return KeyLayerConfiguration.sanitized(result)

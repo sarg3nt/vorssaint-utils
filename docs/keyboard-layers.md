@@ -23,7 +23,7 @@ The page draws your Mac's own keyboard (US, European or Japanese layout) with th
 | Coloured legend   | **Assigned**: the key sends what is shown                    |
 | Filled key        | The layer key itself                                         |
 
-Click a key to change it. Press the key or shortcut it should send, or pick one from the list of keys a laptop doesn't have, such as Home, End and the page keys. You can add modifiers, and set the key back to **Normal** or **Blank**.
+Hover over a key to see straight away what it sends, for example "S → Home". Click a key to change it. Press the key or shortcut it should send, or pick one from the list of keys a laptop doesn't have, such as Home, End and the page keys. You can add modifiers, and set the key back to **Normal** or **Blank**.
 
 Below the drawing:
 
@@ -82,7 +82,7 @@ Click **Import…** and choose an export from one of these:
 - **Vial.** Save a `.vil` file.
 - **QMK Configurator.** Export the `keymap.json`.
 
-Pick the layer to import. Vorssaint works out which physical key each position is from the export's own base layer, so no keyboard definition files are needed. Function keys, media keys, lighting keys and macros are skipped, and the sheet tells you how many. Choose whether keys left empty on the keyboard stay blank or become normal keys. The new layer takes the next free layer key; change it under **Layer key**.
+Pick the layer to import. Vorssaint works out which physical key each position is from the export's own base layer, so no keyboard definition files are needed. Function keys, media keys, lighting keys and macros are skipped, and the sheet tells you how many. Choose whether keys left empty on the keyboard stay blank or become normal keys. Pick its **Layer key** in the sheet: it starts on the first free one. If Caps Lock, the usual firmware layer key, is already taken by another layer, the sheet says which.
 
 ## Presets
 

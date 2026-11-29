@@ -818,9 +818,11 @@ For the release app, use the domain `com.vorssaint.utils` and `killall Vorssaint
 ### Editor
 
 - [ ] 19. Click a key: the popover records a pressed key or shortcut; the palette, modifiers, **Normal** and **Blank** all work.
+- [ ] 19a. Hover over keys: a label appears at once above each ("S → Home", "Q → Blank", "Caps Lock → Layer key"; below the key on the top row). In a key's popover, hovering a palette key names it under the grid.
 - [ ] 20. **Blank unset keys**, **Restore normal keys**, **Clear layer…** (it asks first) each do what they say.
 - [ ] 21. **Delete layer** is red and asks first, naming the layer.
 - [ ] 22. **Presets** adds a layer on the next free key; **Import…** of `Tests/Fixtures/KeychronQ11Keymap.json` layer 1 reproduces §10.
+- [ ] 22a. With the default layer on Caps Lock, the import sheet notes that Caps Lock is taken by "Navigation" and preselects Right Option; picking another key there is the key the imported layer gets.
 - [ ] 23. Add a second input source (for example Arabic) and switch to it with 🌐 or the Input menu: the drawing relabels and the layer still works. Switch back.
 - [ ] 24. Settings search for "layers" and "blank" finds the page.
 

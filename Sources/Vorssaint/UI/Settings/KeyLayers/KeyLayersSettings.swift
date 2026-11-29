@@ -92,7 +92,8 @@ struct KeyLayersSettings: View {
             service.syncWithPreferences()
         }
         .sheet(item: $importState) { state in
-            KeymapImportSheet(state: state, text: text) { layer in
+            KeymapImportSheet(state: state, text: text, freeLayerKeys: freeLayerKeysForNewLayer,
+                              takenNote: capsLockTakenNote, keyName: keyName) { layer in
                 configuration = configuration.appending(layer)
                 selectedLayerID = layer.id
             }
@@ -106,6 +107,21 @@ struct KeyLayersSettings: View {
     private func keyName(_ keyCode: UInt16) -> String {
         text.keyName(keyCode, capsLock: FeatureStrings.superKey(l10n.language).capsLockKey,
                      typed: KeyLegends.shared.legend(for:))
+    }
+
+    /// Layer keys a new layer on the built-in keyboard could take.
+    private var freeLayerKeysForNewLayer: [UInt16] {
+        configuration.triggerChoices(for: UUID(), candidates: KeyLayerKeys.layerKeyChoices)
+    }
+
+    /// Caps Lock is what firmware layers usually sit on; when a layer here
+    /// already holds it, the import sheet says so before picking another.
+    private var capsLockTakenNote: String? {
+        guard !freeLayerKeysForNewLayer.contains(KeyLayerKeys.capsLock),
+              let owner = configuration.layers.first(where: { $0.trigger?.keyCode == KeyLayerKeys.capsLock })
+        else { return nil }
+        return String(format: text.importLayerKeyTakenFormat, keyName(KeyLayerKeys.capsLock),
+                      text.name(of: owner, in: configuration.layers))
     }
 
     /// Every layer key spoken for: no layer can be added.

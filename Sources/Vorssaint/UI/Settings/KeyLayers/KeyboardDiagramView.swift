@@ -21,6 +21,10 @@ struct KeyboardDiagramView: View {
     @ObservedObject private var legends = KeyLegends.shared
     /// The Mac's own layout, so ISO and JIS keys can be clicked too.
     private let caps = KeyboardLayoutGeometry.macBook(.current())
+    /// The key under the pointer. Its meaning shows at once in a label above
+    /// it: a legend like ↘ isn't obviously End, and system tooltips take
+    /// about a second to appear.
+    @State private var hoveredKey: UInt16?
 
     var body: some View {
         GeometryReader { proxy in
@@ -31,7 +35,15 @@ struct KeyboardDiagramView: View {
                         .frame(width: cap.frame.width * unit - 4, height: cap.frame.height * unit - 4)
                         .offset(x: cap.frame.minX * unit + 2, y: cap.frame.minY * unit + 2)
                 }
+                if let hovered = hoveredKey, let cap = caps.first(where: { $0.keyCode == hovered }) {
+                    hoverLabel(hovered)
+                        // Above the key, or below it on the top row.
+                        .position(x: cap.frame.midX * unit,
+                                  y: cap.frame.minY > 0 ? cap.frame.minY * unit - 12 : cap.frame.maxY * unit + 12)
+                        .allowsHitTesting(false)
+                }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
         .aspectRatio(KeyboardLayoutGeometry.width / KeyboardLayoutGeometry.height, contentMode: .fit)
         .padding(8)
@@ -97,12 +109,39 @@ struct KeyboardDiagramView: View {
         }
         .buttonStyle(.plain)
         .disabled(!editable)
+        .onHover { inside in
+            if inside { hoveredKey = keyCode } else if hoveredKey == keyCode { hoveredKey = nil }
+        }
         .accessibilityLabel(accessibilityLabel(keyCode, capState))
         .popover(isPresented: Binding(
             get: { editingKey == keyCode },
             set: { if !$0, editingKey == keyCode { editingKey = nil } }
         )) {
             KeyAssignmentPopover(keyCode: keyCode, layer: layer, text: text, keyName: keyName, onChange: onChange)
+        }
+    }
+
+    private func hoverLabel(_ keyCode: UInt16) -> some View {
+        Text(hoverText(keyCode))
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary.opacity(0.3)))
+            .fixedSize()
+    }
+
+    /// "S → Home", "Q → Blank", "Caps Lock → Layer key".
+    private func hoverText(_ keyCode: UInt16) -> String {
+        let name = keyCode == UInt16(kVK_Function) ? "fn" : keyName(keyCode)
+        switch state(of: keyCode) {
+        case .layerKey: return "\(name) → \(text.layerKey)"
+        case .fixed: return name
+        case .normal: return "\(name) → \(text.assignNormal)"
+        case .blank: return "\(name) → \(text.assignBlank)"
+        case .assigned:
+            guard case .key(let code, let modifiers, _)? = layer.mapping(for: keyCode)?.output else { return name }
+            return "\(name) → \(modifiers.keyCaps.joined())\(keyName(code))"
         }
     }
 
@@ -140,6 +179,8 @@ struct KeyAssignmentPopover: View {
     let onChange: (KeyLayer) -> Void
     @State private var recording = false
     @State private var monitor: Any?
+    /// Named under the palette at once; legends alone are cryptic.
+    @State private var hoveredPaletteKey: UInt16?
 
     private static let palette: [UInt16] = [
         UInt16(kVK_LeftArrow), UInt16(kVK_DownArrow), UInt16(kVK_UpArrow), UInt16(kVK_RightArrow),
@@ -167,10 +208,16 @@ struct KeyAssignmentPopover: View {
                     Button(KeyLayerKeys.names[code]?.legend ?? "?") {
                         set(.key(keyCode: code, modifiers: current?.modifiers ?? [], exact: current?.exact ?? false))
                     }
-                    .help(keyName(code))
+                    .onHover { inside in
+                        if inside { hoveredPaletteKey = code } else if hoveredPaletteKey == code { hoveredPaletteKey = nil }
+                    }
                     .accessibilityLabel(keyName(code))
                 }
             }
+            // Always laid out, so hovering doesn't make the popover jump.
+            Text(hoveredPaletteKey.map(keyName) ?? " ")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if let current {
                 HStack {
                     Text(text.assignModifiers).font(.caption).foregroundStyle(.secondary)

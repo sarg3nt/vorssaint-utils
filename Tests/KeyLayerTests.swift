@@ -729,6 +729,10 @@ enum KeyLayerEdgeCaseTests {
         let appended = KeyLayerConfiguration.makeDefault().appending(KeyLayer(name: "New", trigger: nil))
         suite.expect(appended.layers.last?.trigger?.keyCode == key(kVK_RightOption) && appended.layers.last?.colorIndex == 1,
                      "an appended layer takes the next free key and colour")
+        let chosen = KeyLayerConfiguration.makeDefault().appending(
+            KeyLayer(name: "Imported", trigger: LayerTrigger(keyCode: key(kVK_RightCommand), scope: .builtIn)))
+        suite.expect(chosen.layers.last?.trigger?.keyCode == key(kVK_RightCommand),
+                     "an appended layer keeps a layer key chosen for it")
         suite.expect(KeyLayerConfiguration.makeDefault().layers[0].name.isEmpty,
                      "the default layer is stored unnamed so it shows a localized name")
         suite.expect(KeyLayerAppPause.updatingWhileOpen(["gone", "b"], exceptions: ["a", "b"], app: "a", open: true)
@@ -887,7 +891,8 @@ enum KeyLayerEdgeCaseTests {
                                         (text.newLayerNameFormat, ["%d"]), (text.importLayerKeysFormat, ["%d"]),
                                         (text.importSummaryFormat, ["%1$d", "%2$d", "%3$d"]),
                                         (text.deleteConfirmMessageFormat, ["%@"]), (text.leftKeyFormat, ["%@"]),
-                                        (text.rightKeyFormat, ["%@"])] {
+                                        (text.rightKeyFormat, ["%@"]),
+                                        (text.importLayerKeyTakenFormat, ["%1$@", "%2$@"])] {
                 suite.expect(specifiers.allSatisfy(field.contains), "\(language): \(field) keeps its placeholders")
             }
             suite.expect(text.keyName(KeyLayerKeys.capsLock, capsLock: "CL") == "CL"

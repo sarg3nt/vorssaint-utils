@@ -112,6 +112,8 @@ struct KeyLayersStrings {
     let keyShift: String
     let leftKeyFormat: String
     let rightKeyFormat: String
+    /// %1$@ is a key name, %2$@ the name of the layer that holds it.
+    let importLayerKeyTakenFormat: String
 }
 
 extension FeatureStrings {
@@ -237,7 +239,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "Left %@",
-        rightKeyFormat: "Right %@"
+        rightKeyFormat: "Right %@",
+        importLayerKeyTakenFormat: "%1$@ is already the layer key of “%2$@”, so choose another key for this layer."
     )
 
     static let ptBR = KeyLayersStrings(
@@ -340,7 +343,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "Esquerda %@",
-        rightKeyFormat: "Direita %@"
+        rightKeyFormat: "Direita %@",
+        importLayerKeyTakenFormat: "%1$@ já é a tecla de camada de “%2$@”, então escolha outra tecla para esta camada."
     )
 
     static let tr = KeyLayersStrings(
@@ -443,7 +447,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "Sol %@",
-        rightKeyFormat: "Sağ %@"
+        rightKeyFormat: "Sağ %@",
+        importLayerKeyTakenFormat: "%1$@ zaten “%2$@” katmanının katman tuşu, bu yüzden bu katman için başka bir tuş seçin."
     )
 
     static let ru = KeyLayersStrings(
@@ -546,7 +551,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "Левая %@",
-        rightKeyFormat: "Правая %@"
+        rightKeyFormat: "Правая %@",
+        importLayerKeyTakenFormat: "%1$@ уже является клавишей слоя «%2$@», поэтому выберите другую клавишу для этого слоя."
     )
 
     static let es = KeyLayersStrings(
@@ -649,7 +655,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Mayúsculas",
         leftKeyFormat: "Izquierda %@",
-        rightKeyFormat: "Derecha %@"
+        rightKeyFormat: "Derecha %@",
+        importLayerKeyTakenFormat: "%1$@ ya es la tecla de capa de «%2$@», así que elige otra tecla para esta capa."
     )
 
     static let sk = KeyLayersStrings(
@@ -752,7 +759,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "Ľavý %@",
-        rightKeyFormat: "Pravý %@"
+        rightKeyFormat: "Pravý %@",
+        importLayerKeyTakenFormat: "%1$@ je už klávesom vrstvy „%2$@“, preto pre túto vrstvu vyberte iný kláves."
     )
 
     static let de = KeyLayersStrings(
@@ -855,7 +863,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Umschalttaste",
         leftKeyFormat: "Linke %@",
-        rightKeyFormat: "Rechte %@"
+        rightKeyFormat: "Rechte %@",
+        importLayerKeyTakenFormat: "%1$@ ist bereits die Ebenentaste von „%2$@“, wähle also eine andere Taste für diese Ebene."
     )
 
     static let fr = KeyLayersStrings(
@@ -958,7 +967,8 @@ extension KeyLayersStrings {
         keyControl: "Contrôle",
         keyShift: "Maj",
         leftKeyFormat: "%@ gauche",
-        rightKeyFormat: "%@ droite"
+        rightKeyFormat: "%@ droite",
+        importLayerKeyTakenFormat: "%1$@ est déjà la touche de couche de «\u{00A0}%2$@\u{00A0}», choisissez donc une autre touche pour cette couche."
     )
 
     static let it = KeyLayersStrings(
@@ -1061,7 +1071,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Maiuscole",
         leftKeyFormat: "%@ sinistro",
-        rightKeyFormat: "%@ destro"
+        rightKeyFormat: "%@ destro",
+        importLayerKeyTakenFormat: "%1$@ è già il tasto livello di «%2$@», quindi scegli un altro tasto per questo livello."
     )
 
     static let ja = KeyLayersStrings(
@@ -1164,7 +1175,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "左%@",
-        rightKeyFormat: "右%@"
+        rightKeyFormat: "右%@",
+        importLayerKeyTakenFormat: "%1$@ はすでに「%2$@」のレイヤーキーです。このレイヤーには別のキーを選択してください。"
     )
 
     static let ko = KeyLayersStrings(
@@ -1267,7 +1279,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "왼쪽 %@",
-        rightKeyFormat: "오른쪽 %@"
+        rightKeyFormat: "오른쪽 %@",
+        importLayerKeyTakenFormat: "%1$@ 키는 이미 ‘%2$@’의 레이어 키이므로 이 레이어에 다른 키를 선택하세요."
     )
 
     static let zhHans = KeyLayersStrings(
@@ -1370,7 +1383,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "左侧%@",
-        rightKeyFormat: "右侧%@"
+        rightKeyFormat: "右侧%@",
+        importLayerKeyTakenFormat: "%1$@ 已是“%2$@”的层键，请为此层选择其他按键。"
     )
 
     static let zhTW = KeyLayersStrings(
@@ -1473,7 +1487,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "左側%@",
-        rightKeyFormat: "右側%@"
+        rightKeyFormat: "右側%@",
+        importLayerKeyTakenFormat: "%1$@ 已是「%2$@」的層鍵，請為此層選擇其他按鍵。"
     )
 
     static let zhHK = KeyLayersStrings(
@@ -1576,7 +1591,8 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "左側%@",
-        rightKeyFormat: "右側%@"
+        rightKeyFormat: "右側%@",
+        importLayerKeyTakenFormat: "%1$@ 已經係「%2$@」嘅層鍵，請為呢個層揀第二個按鍵。"
     )
 
     static let uk = KeyLayersStrings(
@@ -1679,6 +1695,7 @@ extension KeyLayersStrings {
         keyControl: "Control",
         keyShift: "Shift",
         leftKeyFormat: "Лівий %@",
-        rightKeyFormat: "Правий %@"
+        rightKeyFormat: "Правий %@",
+        importLayerKeyTakenFormat: "%1$@ уже є клавішею шару «%2$@», тож виберіть іншу клавішу для цього шару."
     )
 }

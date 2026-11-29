@@ -13,10 +13,18 @@ struct ImportState: Identifiable {
 struct KeymapImportSheet: View {
     let state: ImportState
     let text: KeyLayersStrings
+    /// Layer keys no existing layer holds on the built-in keyboard, in the
+    /// picker's order.
+    let freeLayerKeys: [UInt16]
+    /// Says which layer already holds Caps Lock, the usual firmware layer
+    /// key, so the import's own key choice is never a surprise.
+    let takenNote: String?
+    let keyName: (UInt16) -> String
     let onImport: (KeyLayer) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var layerIndex = 1
     @State private var keepBlank = true
+    @State private var layerKey: UInt16?
 
     var body: some View {
         let imported = state.keymap.layer(layerIndex, keepBlankKeys: keepBlank)
@@ -37,11 +45,21 @@ struct KeymapImportSheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Picker(text.layerKey, selection: $layerKey) {
+                Text(text.noLayerKey).tag(UInt16?.none)
+                ForEach(freeLayerKeys, id: \.self) { Text(keyName($0)).tag(UInt16?.some($0)) }
+            }
+            if let takenNote {
+                Label(takenNote, systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
             HStack {
                 Spacer()
                 Button(text.cancel, role: .cancel) { dismiss() }
                 Button(text.importAction) {
-                    onImport(KeyLayer(name: "\(state.name) \(layerIndex)", trigger: nil,
+                    onImport(KeyLayer(name: "\(state.name) \(layerIndex)",
+                                      trigger: layerKey.map { LayerTrigger(keyCode: $0, scope: .builtIn) },
                                       mappings: imported.mappings))
                     dismiss()
                 }
@@ -51,5 +69,6 @@ struct KeymapImportSheet: View {
         }
         .padding(20)
         .frame(width: 420)
+        .onAppear { layerKey = freeLayerKeys.first }
     }
 }
