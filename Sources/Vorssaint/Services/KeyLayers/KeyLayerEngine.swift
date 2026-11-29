@@ -23,8 +23,9 @@ struct KeyLayerEngine {
     enum Decision: Equatable {
         case pass
         case swallow
-        /// Send the event on as this key with exactly these modifiers.
-        case rewrite(keyCode: UInt16, flags: GlobalShortcutModifiers)
+        /// Swallow the event and post this key with exactly these modifiers
+        /// in its place.
+        case replace(keyCode: UInt16, flags: GlobalShortcutModifiers)
         /// Post a new key event (tap actions, and releases on reset).
         case postKey(keyCode: UInt16, flags: GlobalShortcutModifiers, down: Bool)
         case toggleCapsLock
@@ -71,10 +72,10 @@ struct KeyLayerEngine {
     /// Locks or unlocks a layer from outside the keyboard (the menu bar).
     mutating func toggleLock(_ id: UUID) -> [Decision] {
         guard layer(id) != nil else { return [] }
-        let before = activeLayerIDs
         if locked.remove(id) == nil { locked.insert(id) }
-        let after = activeLayerIDs
-        return after == before ? [] : [.activeLayersChanged(after)]
+        // Reported even when the active set is unchanged (the layer key is
+        // held as well): the locked set drives the on-screen pill.
+        return [.activeLayersChanged(activeLayerIDs)]
     }
 
     mutating func handle(_ event: Event) -> [Decision] {
@@ -106,7 +107,7 @@ struct KeyLayerEngine {
     /// release may have been lost: sleep, a disabled tap, a stopped feature.
     mutating func reset() -> [Decision] {
         var decisions: [Decision] = pressed.keys.sorted().compactMap { keyCode in
-            guard case .rewrite(let output, let flags)? = pressed[keyCode]?.decision else { return nil }
+            guard case .replace(let output, let flags)? = pressed[keyCode]?.decision else { return nil }
             return .postKey(keyCode: output, flags: flags, down: false)
         }
         let hadLayers = !activeLayerIDs.isEmpty
@@ -124,6 +125,10 @@ struct KeyLayerEngine {
 
     private mutating func triggerDown(_ id: UUID, flags: GlobalShortcutModifiers,
                                       timestamp: UInt64) -> [Decision] {
+        // A second down while held is swallowed and its up ends the hold, so a
+        // lost release heals on the next press of that key. Nothing polls for
+        // one: the layer key is swallowed, so `CGEventSource.keyState` never
+        // sees it down (hardware test, 2026-11-28).
         guard let layer = layer(id), held[id] == nil else { return [.swallow] }
         interruptHolds()
         var hold = Hold(downTimestamp: timestamp, flags: flags)
@@ -172,10 +177,10 @@ struct KeyLayerEngine {
     private mutating func keyDown(_ keyCode: UInt16, flags: GlobalShortcutModifiers,
                                   isRepeat: Bool) -> Decision {
         if isRepeat, let press = pressed[keyCode] {
-            guard case .rewrite(let output, _) = press.decision, let added = press.addedModifiers else {
+            guard case .replace(let output, _) = press.decision, let added = press.addedModifiers else {
                 return press.decision
             }
-            let decision = Decision.rewrite(keyCode: output, flags: flags.union(added))
+            let decision = Decision.replace(keyCode: output, flags: flags.union(added))
             pressed[keyCode] = Pressed(decision: decision, addedModifiers: added)
             return decision
         }
@@ -195,23 +200,23 @@ struct KeyLayerEngine {
         let active = activeLayerIDs
         let stack = layers.reversed().filter { active.contains($0.id) }
         for layer in stack {
-            guard let mapping = layer.mapping(for: keyCode, modifiers: flags) else { continue }
+            guard let mapping = layer.mapping(for: keyCode) else { continue }
             switch mapping.output {
             case .blocked where !layer.unsetKeyModifiers.isEmpty:
                 // A blank key has nothing of its own to send, so on a layer
                 // that doubles as a Super Key it sends the modifiers too.
                 let added = layer.unsetKeyModifiers
-                return Pressed(decision: .rewrite(keyCode: keyCode, flags: flags.union(added)), addedModifiers: added)
+                return Pressed(decision: .replace(keyCode: keyCode, flags: flags.union(added)), addedModifiers: added)
             case .blocked:
                 return Pressed(decision: .swallow, addedModifiers: nil)
             case .key(let output, let modifiers, let exact):
-                return Pressed(decision: .rewrite(keyCode: output, flags: exact ? modifiers : flags.union(modifiers)),
+                return Pressed(decision: .replace(keyCode: output, flags: exact ? modifiers : flags.union(modifiers)),
                                addedModifiers: exact ? nil : modifiers)
             }
         }
         if let extra = stack.first(where: { !$0.unsetKeyModifiers.isEmpty })?.unsetKeyModifiers,
            !KeyLayerKeys.isModifier(keyCode) {
-            return Pressed(decision: .rewrite(keyCode: keyCode, flags: flags.union(extra)), addedModifiers: extra)
+            return Pressed(decision: .replace(keyCode: keyCode, flags: flags.union(extra)), addedModifiers: extra)
         }
         return Pressed(decision: .pass, addedModifiers: nil)
     }

@@ -31,4 +31,13 @@ enum KeyLayerAppPause {
         if frontmost.contains(where: frontEntries.contains) { return .inFront }
         return nil
     }
+
+    /// The "While open" list after one app's choice changes, kept sorted and
+    /// free of apps no longer on the exception list.
+    static func updatingWhileOpen(_ whileOpen: [String], exceptions: [String],
+                                  app: String, open: Bool) -> [String] {
+        var result = Set(whileOpen).intersection(exceptions)
+        if open, exceptions.contains(app) { result.insert(app) } else { result.remove(app) }
+        return result.sorted()
+    }
 }

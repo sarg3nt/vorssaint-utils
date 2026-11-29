@@ -29,11 +29,7 @@ final class KeyLegends: ObservableObject {
     func legend(for keyCode: UInt16) -> String? { legends[keyCode] }
 
     private func refresh() {
-        var table: [UInt16: String] = [:]
-        for (keyCode, entry) in KeyLayerKeys.names where entry.legend == entry.name {
-            if let typed = Self.typed(keyCode) { table[keyCode] = typed }
-        }
-        legends = table
+        legends = KeyLayerKeys.legendTable(typed: Self.typed)
     }
 
     /// UCKeyTranslate for the key with no modifiers, as the key cap would show
@@ -51,10 +47,7 @@ final class KeyLegends: ObservableObject {
                                         OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeyState,
                                         characters.count, &length, &characters)
             guard status == noErr, length > 0 else { return nil }
-            let text = String(utf16CodeUnits: characters, count: length)
-            guard !text.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)).isEmpty
-            else { return nil }
-            return text.uppercased()
+            return String(utf16CodeUnits: characters, count: length)
         }
     }
 }

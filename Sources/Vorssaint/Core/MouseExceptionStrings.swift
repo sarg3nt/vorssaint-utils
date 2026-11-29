@@ -17,8 +17,6 @@ struct MouseExceptionStrings {
     let captionFocusFollowsMouse: String
     let captionSuperKey: String
     let pausedSuperKey: String
-    let captionKeyLayers: String
-    let pausedKeyLayers: String
 
     func caption(for scope: MouseExceptionScope) -> String {
         switch scope {
@@ -31,7 +29,9 @@ struct MouseExceptionStrings {
         case .buttonShortcuts: return captionButtonShortcuts
         case .middleClick: return captionMiddleClick
         case .superKey: return captionSuperKey
-        case .keyLayers: return captionKeyLayers
+        // Keyboard Layers draws its own Exceptions section, with a caption
+        // explaining its per-app modes, so this list caption is never shown.
+        case .keyLayers: return ""
         }
     }
 }
@@ -72,9 +72,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "A three finger click stays a normal click in these apps.",
         captionFocusFollowsMouse: "Hovering does not change focus or raise a window in these apps.",
         captionSuperKey: "While any of these apps is open, even in the background, Super Key pauses and the chosen key works normally.",
-        pausedSuperKey: "Paused while a selected app is open",
-        captionKeyLayers: "While any of these apps is open, even in the background, keyboard layers pause and every key works normally.",
-        pausedKeyLayers: "Paused while a selected app is open"
+        pausedSuperKey: "Paused while a selected app is open"
     )
 
     static let ptBR = MouseExceptionStrings(
@@ -90,9 +88,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "Nestes apps o clique de três dedos continua um clique normal.",
         captionFocusFollowsMouse: "Nestes apps passar o mouse não muda o foco nem traz a janela para frente.",
         captionSuperKey: "Enquanto algum destes apps estiver aberto, mesmo em segundo plano, a Super Key pausa e a tecla escolhida funciona normalmente.",
-        pausedSuperKey: "Pausada enquanto um app selecionado está aberto",
-        captionKeyLayers: "Enquanto algum destes apps estiver aberto, mesmo em segundo plano, as camadas do teclado pausam e todas as teclas funcionam normalmente.",
-        pausedKeyLayers: "Pausadas enquanto um app selecionado está aberto"
+        pausedSuperKey: "Pausada enquanto um app selecionado está aberto"
     )
 
     static let tr = MouseExceptionStrings(
@@ -108,9 +104,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "Bu uygulamalarda üç parmak tıklaması normal tıklama olarak kalır.",
         captionFocusFollowsMouse: "Bu uygulamalarda imleci bekletmek odağı değiştirmez veya pencereyi öne getirmez.",
         captionSuperKey: "Bu uygulamalardan biri arka planda bile açıkken Super Key duraklatılır ve seçilen tuş normal çalışır.",
-        pausedSuperKey: "Seçili bir uygulama açıkken duraklatıldı",
-        captionKeyLayers: "Bu uygulamalardan biri arka planda bile açıkken klavye katmanları duraklatılır ve tüm tuşlar normal çalışır.",
-        pausedKeyLayers: "Seçili bir uygulama açıkken duraklatıldı"
+        pausedSuperKey: "Seçili bir uygulama açıkken duraklatıldı"
     )
 
     static let ru = MouseExceptionStrings(
@@ -126,9 +120,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "В этих приложениях щелчок тремя пальцами остаётся обычным щелчком.",
         captionFocusFollowsMouse: "В этих приложениях наведение не меняет фокус и не выводит окно на передний план.",
         captionSuperKey: "Пока любое из этих приложений открыто, даже в фоне, Super Key приостановлена, а выбранная клавиша работает как обычно.",
-        pausedSuperKey: "Приостановлено, пока открыто выбранное приложение",
-        captionKeyLayers: "Пока любое из этих приложений открыто, даже в фоне, слои клавиатуры приостановлены, а все клавиши работают как обычно.",
-        pausedKeyLayers: "Приостановлено, пока открыто выбранное приложение"
+        pausedSuperKey: "Приостановлено, пока открыто выбранное приложение"
     )
 
     static let es = MouseExceptionStrings(
@@ -144,9 +136,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "En estas apps el clic con tres dedos sigue siendo un clic normal.",
         captionFocusFollowsMouse: "En estas apps pasar el puntero no cambia el foco ni trae la ventana al frente.",
         captionSuperKey: "Mientras alguna de estas apps esté abierta, incluso en segundo plano, Super Key se pausa y la tecla elegida funciona normalmente.",
-        pausedSuperKey: "En pausa mientras una app seleccionada esté abierta",
-        captionKeyLayers: "Mientras alguna de estas apps esté abierta, incluso en segundo plano, las capas del teclado se pausan y todas las teclas funcionan normalmente.",
-        pausedKeyLayers: "En pausa mientras una app seleccionada esté abierta"
+        pausedSuperKey: "En pausa mientras una app seleccionada esté abierta"
     )
 
     static let sk = MouseExceptionStrings(
@@ -162,9 +152,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "Kliknutie tromi prstami zostáva v týchto aplikáciách bežným kliknutím.",
         captionFocusFollowsMouse: "Prejdenie kurzorom nad oknom v týchto aplikáciách nemení fokus ani ho nezobrazí navrchu.",
         captionSuperKey: "Kým je otvorená ktorákoľvek z týchto aplikácií, aj na pozadí, Super kláves sa pozastaví a vybraný kláves funguje normálne.",
-        pausedSuperKey: "Pozastavené, kým je otvorená vybraná aplikácia",
-        captionKeyLayers: "Kým je otvorená ktorákoľvek z týchto aplikácií, aj na pozadí, vrstvy klávesnice sa pozastavia a všetky klávesy fungujú normálne.",
-        pausedKeyLayers: "Pozastavené, kým je otvorená vybraná aplikácia"
+        pausedSuperKey: "Pozastavené, kým je otvorená vybraná aplikácia"
     )
 
     static let de = MouseExceptionStrings(
@@ -180,9 +168,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "In diesen Apps bleibt ein Klick mit drei Fingern ein normaler Klick.",
         captionFocusFollowsMouse: "In diesen Apps ändert ein Verweilen des Zeigers weder den Fokus noch die Fensterreihenfolge.",
         captionSuperKey: "Solange eine dieser Apps geöffnet ist, auch im Hintergrund, pausiert Super Key und die gewählte Taste funktioniert normal.",
-        pausedSuperKey: "Pausiert, solange eine ausgewählte App geöffnet ist",
-        captionKeyLayers: "Solange eine dieser Apps geöffnet ist, auch im Hintergrund, pausieren die Tastaturebenen und alle Tasten funktionieren normal.",
-        pausedKeyLayers: "Pausiert, solange eine ausgewählte App geöffnet ist"
+        pausedSuperKey: "Pausiert, solange eine ausgewählte App geöffnet ist"
     )
 
     static let fr = MouseExceptionStrings(
@@ -198,9 +184,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "Dans ces apps un clic à trois doigts reste un clic normal.",
         captionFocusFollowsMouse: "Dans ces apps le survol ne change pas le focus et ne place pas la fenêtre au premier plan.",
         captionSuperKey: "Tant qu’une de ces apps est ouverte, même en arrière-plan, Super Key est en pause et la touche choisie fonctionne normalement.",
-        pausedSuperKey: "En pause tant qu’une app sélectionnée est ouverte",
-        captionKeyLayers: "Tant qu’une de ces apps est ouverte, même en arrière-plan, les couches du clavier sont en pause et toutes les touches fonctionnent normalement.",
-        pausedKeyLayers: "En pause tant qu’une app sélectionnée est ouverte"
+        pausedSuperKey: "En pause tant qu’une app sélectionnée est ouverte"
     )
 
     static let it = MouseExceptionStrings(
@@ -216,9 +200,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "In queste app un clic con tre dita resta un clic normale.",
         captionFocusFollowsMouse: "In queste app il passaggio del puntatore non cambia il focus né porta avanti la finestra.",
         captionSuperKey: "Finché una di queste app è aperta, anche in background, Super Key è in pausa e il tasto scelto funziona normalmente.",
-        pausedSuperKey: "In pausa mentre un’app selezionata è aperta",
-        captionKeyLayers: "Finché una di queste app è aperta, anche in background, i livelli della tastiera sono in pausa e tutti i tasti funzionano normalmente.",
-        pausedKeyLayers: "In pausa mentre un’app selezionata è aperta"
+        pausedSuperKey: "In pausa mentre un’app selezionata è aperta"
     )
 
     static let ja = MouseExceptionStrings(
@@ -234,9 +216,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "これらのAppでは3本指のクリックが普通のクリックのままです。",
         captionFocusFollowsMouse: "これらのAppではポインタを止めてもフォーカスやウインドウの前後関係は変わりません。",
         captionSuperKey: "これらのAppのいずれかが開いている間は、バックグラウンドでもSuper Keyが一時停止し、選択したキーは通常どおり動作します。",
-        pausedSuperKey: "選択したAppが開いている間は一時停止中",
-        captionKeyLayers: "これらのAppのいずれかが開いている間は、バックグラウンドでもキーボードレイヤーが一時停止し、すべてのキーは通常どおり動作します。",
-        pausedKeyLayers: "選択したAppが開いている間は一時停止中"
+        pausedSuperKey: "選択したAppが開いている間は一時停止中"
     )
 
     static let ko = MouseExceptionStrings(
@@ -252,9 +232,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "이 앱들에서는 세 손가락 클릭이 보통 클릭으로 남습니다.",
         captionFocusFollowsMouse: "이 앱들에서는 포인터를 올려 두어도 포커스나 윈도우 순서가 바뀌지 않습니다.",
         captionSuperKey: "이 앱 중 하나라도 열려 있으면 백그라운드에서도 Super Key가 일시 정지되고 선택한 키가 정상적으로 작동합니다.",
-        pausedSuperKey: "선택한 앱이 열려 있는 동안 일시 정지됨",
-        captionKeyLayers: "이 앱 중 하나라도 열려 있으면 백그라운드에서도 키보드 레이어가 일시 정지되고 모든 키가 정상적으로 작동합니다.",
-        pausedKeyLayers: "선택한 앱이 열려 있는 동안 일시 정지됨"
+        pausedSuperKey: "선택한 앱이 열려 있는 동안 일시 정지됨"
     )
 
     static let zhHans = MouseExceptionStrings(
@@ -270,9 +248,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "在这些 App 里三指点按仍是普通点按。",
         captionFocusFollowsMouse: "在这些 App 里悬停不会改变焦点，也不会将窗口置于前方。",
         captionSuperKey: "这些 App 中任意一个打开时，即使在后台，超级键也会暂停，所选按键恢复正常功能。",
-        pausedSuperKey: "所选 App 打开期间已暂停",
-        captionKeyLayers: "这些 App 中任意一个打开时，即使在后台，键盘层也会暂停，所有按键恢复正常功能。",
-        pausedKeyLayers: "所选 App 打开期间已暂停"
+        pausedSuperKey: "所选 App 打开期间已暂停"
     )
 
     static let zhTW = MouseExceptionStrings(
@@ -288,9 +264,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "在這些 App 裡三指點按仍是普通點按。",
         captionFocusFollowsMouse: "在這些 App 裡停留指標不會改變焦點，也不會將視窗移到最前方。",
         captionSuperKey: "這些 App 中任一個開啟時，即使在背景執行，Super Key 也會暫停，所選按鍵恢復正常功能。",
-        pausedSuperKey: "所選 App 開啟期間已暫停",
-        captionKeyLayers: "這些 App 中任一個開啟時，即使在背景執行，鍵盤層也會暫停，所有按鍵恢復正常功能。",
-        pausedKeyLayers: "所選 App 開啟期間已暫停"
+        pausedSuperKey: "所選 App 開啟期間已暫停"
     )
 
     static let zhHK = MouseExceptionStrings(
@@ -306,9 +280,7 @@ extension MouseExceptionStrings {
         captionMiddleClick: "在這些 App 裡三指點按仍是普通點按。",
         captionFocusFollowsMouse: "在這些 App 裡停留指標不會改變焦點，也不會將視窗移到最前方。",
         captionSuperKey: "這些 App 中任何一個開啟時，即使在背景執行，Super Key 也會暫停，所選按鍵恢復正常功能。",
-        pausedSuperKey: "所選 App 開啟期間已暫停",
-        captionKeyLayers: "這些 App 中任何一個開啟時，即使在背景執行，鍵盤層也會暫停，所有按鍵恢復正常功能。",
-        pausedKeyLayers: "所選 App 開啟期間已暫停"
+        pausedSuperKey: "所選 App 開啟期間已暫停"
     )
     static let uk = MouseExceptionStrings(
         listTitle: "Програми, яких не чіпати",
@@ -323,8 +295,6 @@ extension MouseExceptionStrings {
         captionMiddleClick: "Клац трьома пальцями залишається звичайним клацом у цих програмах.",
         captionFocusFollowsMouse: "Наведення не змінює фокус та не піднімає вікно в цих програмах.",
         captionSuperKey: "Коли будь-яка з цих програм відкрита, навіть у фоновому режимі, Super Key призупиняється, і вибрана клавіша відновлює свою звичайну функцію.",
-        pausedSuperKey: "Призупинено, поки відкрита вибрана програма",
-        captionKeyLayers: "Коли будь-яка з цих програм відкрита, навіть у фоновому режимі, шари клавіатури призупиняються, і всі клавіші відновлюють свою звичайну функцію.",
-        pausedKeyLayers: "Призупинено, поки відкрита вибрана програма"
+        pausedSuperKey: "Призупинено, поки відкрита вибрана програма"
     )
 }

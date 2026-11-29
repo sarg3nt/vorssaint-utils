@@ -9,8 +9,6 @@ import SwiftUI
 /// same view with a different scope.
 struct MouseExceptionsList: View {
     let scope: MouseExceptionScope
-    /// See `AppBundleList.collapsible`.
-    var collapsible = true
 
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var exceptions = MouseAppExceptions.shared
@@ -26,7 +24,6 @@ struct MouseExceptionsList: View {
                       reachesEveryApp: true,
                       acceptsExecutables: true,
                       onAdd: { exceptions.add($0, to: scope) },
-                      onRemove: { exceptions.remove($0, from: scope) },
-                      collapsible: collapsible)
+                      onRemove: { exceptions.remove($0, from: scope) })
     }
 }

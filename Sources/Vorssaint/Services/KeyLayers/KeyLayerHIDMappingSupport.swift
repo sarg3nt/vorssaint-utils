@@ -9,11 +9,34 @@ import Foundation
 /// from typing and the key's own meaning (Caps Lock's lock, a modifier's flag)
 /// never fires.
 struct KeyLayerHIDEntry: Equatable {
+    let layerID: UUID
     let source: UInt64
     let destination: UInt64
     let scope: LayerDeviceScope
 
     var mapping: SuperKeyMapping { SuperKeyMapping(source: source, destination: destination) }
+    var owned: KeyLayerOwnedEntry { KeyLayerOwnedEntry(mapping: mapping, layerID: layerID) }
+}
+
+/// An entry this feature wrote, remembered across launches so only it is ever
+/// taken out again. The layer it belongs to tells two layers on one physical
+/// key (built-in and external scopes) apart; older records lack it.
+struct KeyLayerOwnedEntry: Equatable {
+    let mapping: SuperKeyMapping
+    let layerID: UUID?
+}
+
+/// What a table write came to.
+enum KeyLayerMappingResult: Equatable {
+    /// In place; each layer's key arrives as this key code.
+    case applied([UUID: UInt16])
+    case noKeyboard
+    /// Something else already maps these layer keys (usage values).
+    case conflict(Set<UInt64>)
+    /// Keyboards carry different mappings from elsewhere; copying one table
+    /// onto the others would be wrong.
+    case inconsistent
+    case systemRefused
 }
 
 /// A layer key as the configuration asks for it, before a destination is
@@ -72,7 +95,8 @@ enum KeyLayerHIDMappingSupport {
         let taken = Set(foreign.map(\.destination)).union([SuperKeySupport.triggerUsage])
         let free = destinations.filter { !taken.contains($0.usage) }
         return zip(requests, free).map { request, destination in
-            (request, KeyLayerHIDEntry(source: request.source, destination: destination.usage, scope: request.scope))
+            (request, KeyLayerHIDEntry(layerID: request.layerID, source: request.source,
+                                       destination: destination.usage, scope: request.scope))
         }
     }
 
@@ -134,39 +158,52 @@ enum KeyLayerHIDMappingSupport {
     /// every keyboard instead: the setting's intent is "my main keyboard".
     static func widenedBuiltIn(_ entries: [KeyLayerHIDEntry]) -> [KeyLayerHIDEntry] {
         entries.map {
-            $0.scope == .builtIn ? KeyLayerHIDEntry(source: $0.source, destination: $0.destination, scope: .all) : $0
+            $0.scope == .builtIn
+                ? KeyLayerHIDEntry(layerID: $0.layerID, source: $0.source, destination: $0.destination, scope: .all)
+                : $0
         }
     }
 
     /// Which layer each entry still in the table belongs to, by the key code
     /// it arrives as. Used when a clear failed and entries were left behind:
     /// they keep working as layer keys rather than becoming dead keys.
-    static func layerKeyCodes(owned: [SuperKeyMapping],
+    static func layerKeyCodes(owned: [KeyLayerOwnedEntry],
                               configuration: KeyLayerConfiguration) -> [UInt16: UUID] {
         var result: [UInt16: UUID] = [:]
         for entry in owned {
-            guard let keyCode = keyCode(forDestination: entry.destination),
-                  let layer = configuration.layers.first(where: {
-                      $0.trigger.flatMap { usage(forKeyCode: $0.keyCode) } == entry.source
-                  }) else { continue }
-            result[keyCode] = layer.id
+            guard let keyCode = keyCode(forDestination: entry.mapping.destination) else { continue }
+            let layer = configuration.layers.first { $0.id == entry.layerID }
+                ?? configuration.layers.first {
+                    $0.trigger.flatMap { usage(forKeyCode: $0.keyCode) } == entry.mapping.source
+                }
+            if let layer { result[keyCode] = layer.id }
         }
         return result
     }
 
     // MARK: - Persisted ownership
 
-    static func encodeOwned(_ mappings: [SuperKeyMapping]) -> String {
-        mappings.map { "\($0.source):\($0.destination)" }.joined(separator: ",")
+    /// `source:destination:layer` per entry, comma separated.
+    static func encodeOwned(_ entries: [KeyLayerOwnedEntry]) -> String {
+        entries.map { entry in
+            let base = "\(entry.mapping.source):\(entry.mapping.destination)"
+            return entry.layerID.map { "\(base):\($0.uuidString)" } ?? base
+        }.joined(separator: ",")
     }
 
-    static func decodeOwned(_ text: String?) -> [SuperKeyMapping] {
-        (text ?? "").split(separator: ",").compactMap { pair in
-            let parts = pair.split(separator: ":")
-            guard parts.count == 2, let source = UInt64(parts[0]), let destination = UInt64(parts[1]) else {
-                return nil
+    /// Malformed entries are skipped; a layer id is optional.
+    static func decodeOwned(_ text: String?) -> [KeyLayerOwnedEntry] {
+        (text ?? "").split(separator: ",").compactMap { record in
+            let parts = record.split(separator: ":", omittingEmptySubsequences: false)
+            guard (2...3).contains(parts.count),
+                  let source = UInt64(parts[0]), let destination = UInt64(parts[1]) else { return nil }
+            var layerID: UUID?
+            if parts.count == 3 {
+                guard let id = UUID(uuidString: String(parts[2])) else { return nil }
+                layerID = id
             }
-            return SuperKeyMapping(source: source, destination: destination)
+            return KeyLayerOwnedEntry(mapping: SuperKeyMapping(source: source, destination: destination),
+                                      layerID: layerID)
         }
     }
 }

@@ -8,17 +8,7 @@ import Foundation
 /// Blocking: call it off the main thread. Every call holds
 /// `HIDMappingTableLock`, which the Super Key takes too.
 enum KeyLayerHIDMapping {
-    enum Result: Equatable {
-        /// In place; each layer's key arrives as this key code.
-        case applied([UUID: UInt16])
-        case noKeyboard
-        /// Something else already maps these layer keys (usage values).
-        case conflict(Set<UInt64>)
-        /// Keyboards carry different mappings from elsewhere; copying one
-        /// table onto the others would be wrong.
-        case inconsistent
-        case systemRefused
-    }
+    typealias Result = KeyLayerMappingResult
 
     private static let hidutil = "/usr/bin/hidutil"
     /// Every service that carries a keyboard usage, not only those whose
@@ -27,13 +17,13 @@ enum KeyLayerHIDMapping {
     /// through a second interface whose primary usage is mouse; the plain match
     /// never mapped a layer key pressed there (hardware test, 2026-11-28).
     private static let allKeyboards = #"{"DeviceUsagePage":1,"DeviceUsage":6}"#
-    /// The internal keyboard only. Spike S4 checks hidutil honours it.
+    /// The internal keyboard only.
     private static let builtInKeyboard = #"{"PrimaryUsagePage":1,"PrimaryUsage":6,"Built-In":true}"#
     private static let commandTimeout: TimeInterval = 5
 
     /// The exact entries this feature wrote and may take out again. Written
     /// before any table write, so a crash mid-write still leaves them known.
-    private static var owned: [SuperKeyMapping] {
+    private static var owned: [KeyLayerOwnedEntry] {
         get { KeyLayerHIDMappingSupport.decodeOwned(UserDefaults.standard.string(forKey: DefaultsKey.keyLayersMappedEntries)) }
         set {
             if newValue.isEmpty {
@@ -45,11 +35,9 @@ enum KeyLayerHIDMapping {
         }
     }
 
-    static var mayHaveEntries: Bool { !owned.isEmpty }
-
     /// Entries still in the table after a failed clear, so the tap can keep
     /// treating them as layer keys instead of leaving dead keys.
-    static var ownedEntries: [SuperKeyMapping] { owned }
+    static var ownedEntries: [KeyLayerOwnedEntry] { owned }
 
     /// Applies the requests, or leaves none of our entries behind: a layer key
     /// mapped to a function key nobody listens for is a dead key.
@@ -65,7 +53,7 @@ enum KeyLayerHIDMapping {
     private static func applyLocked(_ requests: [KeyLayerHIDRequest]) -> Result {
         guard let report = get() else { return .systemRefused }
         let foreign: [SuperKeyMapping]
-        switch KeyLayerHIDMappingSupport.foreignMappings(in: report, owned: owned) {
+        switch KeyLayerHIDMappingSupport.foreignMappings(in: report, owned: owned.map(\.mapping)) {
         case .noKeyboard: return .noKeyboard
         case .inconsistent: return .inconsistent
         case .unreadable: return .systemRefused
@@ -80,7 +68,7 @@ enum KeyLayerHIDMapping {
         })
         // Write-ahead: until readback confirms, both the old and the new
         // entries count as ours, so a crash in between can clear either.
-        owned = (owned + entries.map(\.mapping)).uniqued()
+        owned = (owned + entries.map(\.owned)).uniqued()
         var tables = KeyLayerHIDMappingSupport.tables(foreign: foreign, entries: entries)
         // Skip the write only when one table serves every keyboard. With a
         // built-in-only entry the report can't say which keyboard is built in,
@@ -101,7 +89,7 @@ enum KeyLayerHIDMapping {
             }
             guard KeyLayerHIDMappingSupport.reportConfirms(readback, tables: tables) else { return .systemRefused }
         }
-        owned = entries.map(\.mapping)
+        owned = entries.map(\.owned)
         return .applied(keyCodes)
     }
 
@@ -118,7 +106,7 @@ enum KeyLayerHIDMapping {
     }
 
     private static func clearLocked() -> Bool {
-        let mine = owned
+        let mine = owned.map(\.mapping)
         guard !mine.isEmpty else { return true }
         guard let report = get() else { return false }
         let tables = SuperKeySupport.mappingTables(report, property: SuperKeySupport.userMappingProperty)
@@ -161,8 +149,8 @@ enum KeyLayerHIDMapping {
     }
 }
 
-private extension Array where Element == SuperKeyMapping {
-    func uniqued() -> [SuperKeyMapping] {
+private extension Array where Element == KeyLayerOwnedEntry {
+    func uniqued() -> [KeyLayerOwnedEntry] {
         reduce(into: []) { result, mapping in if !result.contains(mapping) { result.append(mapping) } }
     }
 }

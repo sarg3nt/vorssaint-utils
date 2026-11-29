@@ -15,6 +15,8 @@ struct KeyboardDiagramView: View {
     let pressedKeyCode: UInt16?
     @Binding var editingKey: UInt16?
     let text: KeyLayersStrings
+    /// Localized key names, for VoiceOver and the popover.
+    let keyName: (UInt16) -> String
     let onChange: (KeyLayer) -> Void
     @ObservedObject private var legends = KeyLegends.shared
     /// The Mac's own layout, so ISO and JIS keys can be clicked too.
@@ -44,7 +46,7 @@ struct KeyboardDiagramView: View {
     private func state(of keyCode: UInt16) -> CapState {
         if layer.trigger?.keyCode == keyCode { return .layerKey }
         guard KeyLayerKeys.canBeMapped(keyCode) else { return .fixed }
-        switch layer.primaryMapping(for: keyCode)?.output {
+        switch layer.mapping(for: keyCode)?.output {
         case nil: return .normal
         case .blocked?: return .blank
         case let output?: return .assigned(KeyLayerKeys.legend(for: output, translate: legends.legend(for:)))
@@ -100,7 +102,7 @@ struct KeyboardDiagramView: View {
             get: { editingKey == keyCode },
             set: { if !$0, editingKey == keyCode { editingKey = nil } }
         )) {
-            KeyAssignmentPopover(keyCode: keyCode, layer: layer, text: text, onChange: onChange)
+            KeyAssignmentPopover(keyCode: keyCode, layer: layer, text: text, keyName: keyName, onChange: onChange)
         }
     }
 
@@ -114,16 +116,16 @@ struct KeyboardDiagramView: View {
     }
 
     private func accessibilityLabel(_ keyCode: UInt16, _ state: CapState) -> String {
-        let name = KeyLayerKeys.names[keyCode]?.name ?? baseLegend(keyCode)
+        let name = keyCode == UInt16(kVK_Function) ? "fn" : keyName(keyCode)
         switch state {
         case .layerKey: return "\(name), \(text.layerKey)"
         case .fixed: return name
         case .normal: return "\(name), \(text.legendNormal)"
         case .blank: return "\(name), \(text.legendBlank)"
         case .assigned:
-            guard let output = layer.primaryMapping(for: keyCode)?.output,
+            guard let output = layer.mapping(for: keyCode)?.output,
                   case .key(let code, let modifiers, _) = output else { return name }
-            let target = (modifiers.keyCaps + [KeyLayerKeys.names[code]?.name ?? ""]).joined(separator: " ")
+            let target = (modifiers.keyCaps + [keyName(code)]).joined(separator: " ")
             return "\(name), \(target)"
         }
     }
@@ -134,6 +136,7 @@ struct KeyAssignmentPopover: View {
     let keyCode: UInt16
     let layer: KeyLayer
     let text: KeyLayersStrings
+    let keyName: (UInt16) -> String
     let onChange: (KeyLayer) -> Void
     @State private var recording = false
     @State private var monitor: Any?
@@ -146,14 +149,14 @@ struct KeyAssignmentPopover: View {
     ]
 
     private var current: (keyCode: UInt16, modifiers: GlobalShortcutModifiers, exact: Bool)? {
-        guard case .key(let code, let modifiers, let exact)? = layer.primaryMapping(for: keyCode)?.output
+        guard case .key(let code, let modifiers, let exact)? = layer.mapping(for: keyCode)?.output
         else { return nil }
         return (code, modifiers, exact)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(format: text.assignTitleFormat, KeyLayerKeys.names[keyCode]?.name ?? ""))
+            Text(String(format: text.assignTitleFormat, keyName(keyCode)))
                 .font(.headline)
             Button(recording ? text.assignListening : text.assignRecord) {
                 recording ? stopRecording() : startRecording()
@@ -164,14 +167,14 @@ struct KeyAssignmentPopover: View {
                     Button(KeyLayerKeys.names[code]?.legend ?? "?") {
                         set(.key(keyCode: code, modifiers: current?.modifiers ?? [], exact: current?.exact ?? false))
                     }
-                    .help(KeyLayerKeys.names[code]?.name ?? "")
+                    .help(keyName(code))
+                    .accessibilityLabel(keyName(code))
                 }
             }
             if let current {
                 HStack {
                     Text(text.assignModifiers).font(.caption).foregroundStyle(.secondary)
-                    ForEach([(GlobalShortcutModifiers.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")],
-                            id: \.1) { modifier, symbol in
+                    ForEach(KeyLayerKeys.modifierChoices, id: \.symbol) { modifier, symbol in
                         Toggle(symbol, isOn: Binding(
                             get: { current.modifiers.contains(modifier) },
                             set: { on in
@@ -181,6 +184,8 @@ struct KeyAssignmentPopover: View {
                             }
                         ))
                         .toggleStyle(.button)
+                        .help(text.modifierName(modifier))
+                        .accessibilityLabel(text.modifierName(modifier))
                     }
                 }
                 Toggle(text.assignExact, isOn: Binding(

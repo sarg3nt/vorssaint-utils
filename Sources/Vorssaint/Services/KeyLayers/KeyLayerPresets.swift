@@ -29,27 +29,19 @@ enum KeyLayerPreset: String, CaseIterable, Identifiable {
     /// The configuration with this preset added as a new layer on the first
     /// layer key nobody uses yet, or with no key when every one is taken.
     func applying(to configuration: KeyLayerConfiguration, name: String) -> KeyLayerConfiguration {
-        var result = configuration
-        let layer = KeyLayer(
-            name: name,
-            colorIndex: configuration.layers.count,
-            trigger: KeyLayerPresets.firstFreeTrigger(in: configuration),
+        configuration.appending(KeyLayer(
+            name: name, trigger: nil,
             mappings: mappings.map {
-                LayerMapping(physicalKeyCode: UInt16($0.physical), whenModifiers: nil,
+                LayerMapping(physicalKeyCode: UInt16($0.physical),
                              output: .key(keyCode: UInt16($0.output), modifiers: [], exact: false))
             }
-        )
-        result.layers.append(layer)
-        return result
+        ))
     }
 }
 
 enum KeyLayerPresets {
-    /// Layer keys offered first for a new layer, in order.
-    static let preferredTriggers: [UInt16] = [
-        KeyLayerKeys.capsLock, UInt16(kVK_RightOption), UInt16(kVK_RightCommand),
-        UInt16(kVK_RightControl), UInt16(kVK_RightShift),
-    ]
+    /// Layer keys a new layer takes, in order: the first of the picker's.
+    static let preferredTriggers = Array(KeyLayerKeys.layerKeyChoices.prefix(5))
 
     static func firstFreeTrigger(in configuration: KeyLayerConfiguration) -> LayerTrigger? {
         let used = Set(configuration.layers.compactMap { $0.trigger?.keyCode })

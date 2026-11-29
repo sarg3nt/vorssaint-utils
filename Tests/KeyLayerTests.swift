@@ -22,17 +22,15 @@ enum KeyLayerModelTests {
                  tapAction: .key(keyCode: key(kVK_Escape), modifiers: [], exact: false),
                  unsetKeyModifiers: [.control, .option],
                  mappings: [
-                     LayerMapping(physicalKeyCode: key(kVK_ANSI_J), whenModifiers: nil,
-                                  output: .key(keyCode: key(kVK_LeftArrow), modifiers: [], exact: false)),
-                     LayerMapping(physicalKeyCode: key(kVK_ANSI_J), whenModifiers: [.option],
+                     LayerMapping(physicalKeyCode: key(kVK_ANSI_J), output: .key(keyCode: key(kVK_LeftArrow), modifiers: [], exact: false)),
+                     LayerMapping(physicalKeyCode: key(kVK_ANSI_O),
                                   output: .key(keyCode: key(kVK_Home), modifiers: [.command], exact: true)),
-                     LayerMapping(physicalKeyCode: key(kVK_ANSI_Q), whenModifiers: nil, output: .blocked),
+                     LayerMapping(physicalKeyCode: key(kVK_ANSI_Q), output: .blocked),
                  ])
     }
 
     private static func storage(_ suite: TestSuite) {
-        let configuration = KeyLayerConfiguration(layers: [sampleLayer()], tapTermMilliseconds: 250,
-                                                  hudMode: .never)
+        let configuration = KeyLayerConfiguration(layers: [sampleLayer()], tapTermMilliseconds: 250)
         let decoded = KeyLayerStorage.decode(KeyLayerStorage.encode(configuration))
         suite.expect(decoded == configuration, "round trip through json preserves every field")
 
@@ -91,13 +89,10 @@ enum KeyLayerModelTests {
 
         var outputs = sampleLayer()
         outputs.mappings = [
-            LayerMapping(physicalKeyCode: key(kVK_ANSI_K), whenModifiers: nil,
-                         output: .key(keyCode: KeyLayerKeys.capsLock, modifiers: [], exact: false)),
-            LayerMapping(physicalKeyCode: key(kVK_ANSI_L), whenModifiers: nil,
-                         output: .key(keyCode: key(kVK_F1), modifiers: [], exact: false)),
-            LayerMapping(physicalKeyCode: key(kVK_Shift), whenModifiers: nil, output: .blocked),
-            LayerMapping(physicalKeyCode: key(kVK_ANSI_M), whenModifiers: nil,
-                         output: .key(keyCode: key(kVK_DownArrow), modifiers: [], exact: false)),
+            LayerMapping(physicalKeyCode: key(kVK_ANSI_K), output: .key(keyCode: KeyLayerKeys.capsLock, modifiers: [], exact: false)),
+            LayerMapping(physicalKeyCode: key(kVK_ANSI_L), output: .key(keyCode: key(kVK_F1), modifiers: [], exact: false)),
+            LayerMapping(physicalKeyCode: key(kVK_Shift), output: .blocked),
+            LayerMapping(physicalKeyCode: key(kVK_ANSI_M), output: .key(keyCode: key(kVK_DownArrow), modifiers: [], exact: false)),
         ]
         let cleaned = KeyLayerConfiguration.sanitized(KeyLayerConfiguration(layers: [outputs])).layers[0]
         suite.expect(cleaned.mappings.map(\.physicalKeyCode) == [key(kVK_ANSI_M)],
@@ -108,12 +103,12 @@ enum KeyLayerModelTests {
         let all = [key(kVK_ANSI_J), key(kVK_ANSI_Q), key(kVK_ANSI_A), key(kVK_Shift),
                    KeyLayerKeys.capsLock]
         let blanked = sampleLayer().blankingUnsetKeys(allKeyCodes: all)
-        suite.expect(blanked.primaryMapping(for: key(kVK_ANSI_A))?.output == .blocked,
+        suite.expect(blanked.mapping(for: key(kVK_ANSI_A))?.output == .blocked,
                      "blank unset keys blanks a normal key")
-        suite.expect(blanked.primaryMapping(for: key(kVK_Shift)) == nil
-                         && blanked.primaryMapping(for: KeyLayerKeys.capsLock) == nil,
+        suite.expect(blanked.mapping(for: key(kVK_Shift)) == nil
+                         && blanked.mapping(for: KeyLayerKeys.capsLock) == nil,
                      "blank unset keys never blanks modifiers or the layer key")
-        suite.expect(blanked.primaryMapping(for: key(kVK_ANSI_J))?.output
+        suite.expect(blanked.mapping(for: key(kVK_ANSI_J))?.output
                          == .key(keyCode: key(kVK_LeftArrow), modifiers: [], exact: false),
                      "blank unset keys leaves assigned keys alone")
         let restored = blanked.restoringNormalKeys()
@@ -126,9 +121,8 @@ enum KeyLayerModelTests {
                      "a cleared layer keeps its name, key and mode")
         var edited = sampleLayer()
         edited.setOutput(nil, for: key(kVK_ANSI_J))
-        suite.expect(edited.primaryMapping(for: key(kVK_ANSI_J)) == nil
-                         && edited.mappings.contains { $0.whenModifiers == [.option] },
-                     "making a key normal keeps its modifier-conditioned mapping")
+        suite.expect(edited.mapping(for: key(kVK_ANSI_J)) == nil && edited.mappings.count == 2,
+                     "making a key normal removes only that key's mapping")
     }
 }
 
@@ -145,17 +139,11 @@ enum KeyLayerEngineTests {
                          unset: GlobalShortcutModifiers = []) -> KeyLayer {
         KeyLayer(id: nav, name: "Nav", trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .builtIn),
                  mode: mode, tapAction: tap, unsetKeyModifiers: unset, mappings: [
-                     LayerMapping(physicalKeyCode: j, whenModifiers: nil,
-                                  output: .key(keyCode: left, modifiers: [], exact: false)),
-                     LayerMapping(physicalKeyCode: l, whenModifiers: nil,
-                                  output: .key(keyCode: right, modifiers: [], exact: false)),
-                     LayerMapping(physicalKeyCode: u, whenModifiers: nil,
-                                  output: .key(keyCode: left, modifiers: [.command, .option], exact: false)),
-                     LayerMapping(physicalKeyCode: key(kVK_ANSI_O), whenModifiers: nil,
-                                  output: .key(keyCode: key(kVK_End), modifiers: [.command], exact: true)),
-                     LayerMapping(physicalKeyCode: j, whenModifiers: [.option],
-                                  output: .key(keyCode: key(kVK_Home), modifiers: [], exact: true)),
-                     LayerMapping(physicalKeyCode: q, whenModifiers: nil, output: .blocked),
+                     LayerMapping(physicalKeyCode: j, output: .key(keyCode: left, modifiers: [], exact: false)),
+                     LayerMapping(physicalKeyCode: l, output: .key(keyCode: right, modifiers: [], exact: false)),
+                     LayerMapping(physicalKeyCode: u, output: .key(keyCode: left, modifiers: [.command, .option], exact: false)),
+                     LayerMapping(physicalKeyCode: key(kVK_ANSI_O), output: .key(keyCode: key(kVK_End), modifiers: [.command], exact: true)),
+                     LayerMapping(physicalKeyCode: q, output: .blocked),
                  ])
     }
 
@@ -182,21 +170,18 @@ enum KeyLayerEngineTests {
         let activated = e.handle(.triggerDown(layerID: nav, flags: [], timestamp: 0))
         suite.expect(activated == [.swallow, .activeLayersChanged([nav])],
                      "the layer key is swallowed and turns the layer on")
-        suite.expect(down(&e, j) == .rewrite(keyCode: left, flags: []), "hold maps j to left arrow")
-        suite.expect(e.handle(.keyUp(keyCode: j)) == [.rewrite(keyCode: left, flags: [])],
+        suite.expect(down(&e, j) == .replace(keyCode: left, flags: []), "hold maps j to left arrow")
+        suite.expect(e.handle(.keyUp(keyCode: j)) == [.replace(keyCode: left, flags: [])],
                      "the release follows the press")
-        suite.expect(down(&e, l, [.shift]) == .rewrite(keyCode: right, flags: [.shift]),
+        suite.expect(down(&e, l, [.shift]) == .replace(keyCode: right, flags: [.shift]),
                      "physical modifiers merge into the output")
         _ = e.handle(.keyUp(keyCode: l))
-        suite.expect(down(&e, u, [.shift]) == .rewrite(keyCode: left, flags: [.shift, .command, .option]),
+        suite.expect(down(&e, u, [.shift]) == .replace(keyCode: left, flags: [.shift, .command, .option]),
                      "output modifiers merge with held ones")
         _ = e.handle(.keyUp(keyCode: u))
-        suite.expect(down(&e, key(kVK_ANSI_O), [.shift]) == .rewrite(keyCode: key(kVK_End), flags: [.command]),
+        suite.expect(down(&e, key(kVK_ANSI_O), [.shift]) == .replace(keyCode: key(kVK_End), flags: [.command]),
                      "exact output drops held modifiers")
         _ = e.handle(.keyUp(keyCode: key(kVK_ANSI_O)))
-        suite.expect(down(&e, j, [.option]) == .rewrite(keyCode: key(kVK_Home), flags: []),
-                     "a modifier-conditioned mapping wins with that modifier held")
-        _ = e.handle(.keyUp(keyCode: j))
         suite.expect(down(&e, key(kVK_ANSI_T)) == .pass, "normal key passes through")
         _ = e.handle(.keyUp(keyCode: key(kVK_ANSI_T)))
         suite.expect(down(&e, q) == .swallow, "blank key is swallowed on the way down")
@@ -204,11 +189,11 @@ enum KeyLayerEngineTests {
 
         var hyper = engine([navLayer(unset: [.control, .option])])
         _ = hyper.handle(.triggerDown(layerID: nav, flags: [], timestamp: 0))
-        suite.expect(down(&hyper, key(kVK_ANSI_T)) == .rewrite(keyCode: key(kVK_ANSI_T), flags: [.control, .option]),
+        suite.expect(down(&hyper, key(kVK_ANSI_T)) == .replace(keyCode: key(kVK_ANSI_T), flags: [.control, .option]),
                      "unset key gains unsetKeyModifiers when set")
-        suite.expect(down(&hyper, j) == .rewrite(keyCode: left, flags: []),
+        suite.expect(down(&hyper, j) == .replace(keyCode: left, flags: []),
                      "mapped keys ignore unsetKeyModifiers")
-        suite.expect(down(&hyper, q) == .rewrite(keyCode: q, flags: [.control, .option]),
+        suite.expect(down(&hyper, q) == .replace(keyCode: q, flags: [.control, .option]),
                      "a blank key on a layer with unsetKeyModifiers sends them too")
     }
 
@@ -217,11 +202,11 @@ enum KeyLayerEngineTests {
         _ = e.handle(.triggerDown(layerID: nav, flags: [], timestamp: 0))
         _ = down(&e, j)
         _ = e.handle(.triggerUp(layerID: nav, timestamp: 900 * ms))
-        suite.expect(down(&e, j, repeat: true) == .rewrite(keyCode: left, flags: []),
+        suite.expect(down(&e, j, repeat: true) == .replace(keyCode: left, flags: []),
                      "autorepeat keeps the press-time output after the layer is released")
-        suite.expect(down(&e, j, [.shift], repeat: true) == .rewrite(keyCode: left, flags: [.shift]),
+        suite.expect(down(&e, j, [.shift], repeat: true) == .replace(keyCode: left, flags: [.shift]),
                      "a modifier pressed during autorepeat joins the repeats")
-        suite.expect(e.handle(.keyUp(keyCode: j)) == [.rewrite(keyCode: left, flags: [.shift])],
+        suite.expect(e.handle(.keyUp(keyCode: j)) == [.replace(keyCode: left, flags: [.shift])],
                      "release order: trigger up before mapped key up still ends the output")
 
         var lost = engine([navLayer()])
@@ -282,7 +267,7 @@ enum KeyLayerEngineTests {
         _ = lockReport.handle(.triggerDown(layerID: nav, flags: [], timestamp: 150 * ms))
         suite.expect(lockReport.handle(.triggerUp(layerID: nav, timestamp: 200 * ms)).contains(.activeLayersChanged([nav])),
                      "locking by double tap is reported even though the layer never went off")
-        suite.expect(down(&lock, j) == .rewrite(keyCode: left, flags: []), "a locked layer maps keys")
+        suite.expect(down(&lock, j) == .replace(keyCode: left, flags: []), "a locked layer maps keys")
         _ = lock.handle(.keyUp(keyCode: j))
         _ = lock.handle(.triggerDown(layerID: nav, flags: [], timestamp: 5_000 * ms))
         suite.expect(lock.activeLayerIDs.isEmpty, "next press unlocks")
@@ -299,7 +284,7 @@ enum KeyLayerEngineTests {
         var menu = engine([navLayer()])
         suite.expect(menu.toggleLock(nav) == [.activeLayersChanged([nav])] && menu.lockedLayerIDs == [nav],
                      "the menu can lock a hold layer")
-        suite.expect(down(&menu, j) == .rewrite(keyCode: left, flags: []), "a menu-locked layer maps keys")
+        suite.expect(down(&menu, j) == .replace(keyCode: left, flags: []), "a menu-locked layer maps keys")
         _ = menu.handle(.keyUp(keyCode: j))
         suite.expect(menu.toggleLock(nav) == [.activeLayersChanged([])], "and unlock it")
         suite.expect(menu.toggleLock(UUID()).isEmpty, "an unknown layer is ignored")
@@ -315,15 +300,14 @@ enum KeyLayerEngineTests {
     private static func stacking(_ suite: TestSuite) {
         let numLayer = KeyLayer(id: num, name: "Num",
                                 trigger: LayerTrigger(keyCode: key(kVK_RightOption), scope: .all),
-                                mappings: [LayerMapping(physicalKeyCode: j, whenModifiers: nil,
-                                                        output: .key(keyCode: key(kVK_ANSI_Keypad4),
+                                mappings: [LayerMapping(physicalKeyCode: j, output: .key(keyCode: key(kVK_ANSI_Keypad4),
                                                                      modifiers: [], exact: false))])
         var e = engine([navLayer(), numLayer])
         _ = e.handle(.triggerDown(layerID: nav, flags: [], timestamp: 0))
         let both = e.handle(.triggerDown(layerID: num, flags: [], timestamp: 1))
         suite.expect(both.last == .activeLayersChanged([nav, num]), "activeLayersChanged reports the new set")
-        suite.expect(down(&e, j) == .rewrite(keyCode: key(kVK_ANSI_Keypad4), flags: []), "higher layer wins")
-        suite.expect(down(&e, l) == .rewrite(keyCode: right, flags: []),
+        suite.expect(down(&e, j) == .replace(keyCode: key(kVK_ANSI_Keypad4), flags: []), "higher layer wins")
+        suite.expect(down(&e, l) == .replace(keyCode: right, flags: []),
                      "a normal key falls through to the lower active layer")
         suite.expect(e.handle(.keyDown(keyCode: key(kVK_ANSI_T), flags: [], isRepeat: false)).count == 1,
                      "activeLayersChanged is not emitted without a change")
@@ -354,7 +338,6 @@ enum KeymapImportTests {
             suite.expect(false, "the q11 fixture parses")
             return
         }
-        suite.expect(keymap.format == .keychronLauncher, "q11 export is read as keychron launcher")
         suite.expect(keymap.layers.count == 4, "q11 export has 4 layers")
         suite.expect(keymap.baseLayer(for: 1) == 0 && keymap.baseLayer(for: 3) == 2,
                      "base of layer 1 is layer 0 and base of layer 3 is layer 2")
@@ -403,11 +386,9 @@ enum KeymapImportTests {
         """
         let viaLayer = (try? KeymapImport.parse(Data(via.utf8)))?.layer(1, keepBlankKeys: true)
         suite.expect(viaLayer?.mappings == [
-            LayerMapping(physicalKeyCode: key(kVK_ANSI_J), whenModifiers: nil,
-                         output: .key(keyCode: key(kVK_LeftArrow), modifiers: [], exact: false)),
-            LayerMapping(physicalKeyCode: key(kVK_ANSI_A), whenModifiers: nil,
-                         output: .key(keyCode: key(kVK_ANSI_C), modifiers: [.control], exact: false)),
-            LayerMapping(physicalKeyCode: key(kVK_Space), whenModifiers: nil, output: .blocked),
+            LayerMapping(physicalKeyCode: key(kVK_ANSI_J), output: .key(keyCode: key(kVK_LeftArrow), modifiers: [], exact: false)),
+            LayerMapping(physicalKeyCode: key(kVK_ANSI_A), output: .key(keyCode: key(kVK_ANSI_C), modifiers: [.control], exact: false)),
+            LayerMapping(physicalKeyCode: key(kVK_Space), output: .blocked),
         ], "via backup with names parses into the same mappings")
         suite.expect(viaLayer?.layerKeyCount == 1, "via layer key is counted")
 
@@ -533,9 +514,9 @@ enum KeyLayerSupportTests {
                      "a keyboard missing our entries does not confirm")
         suite.expect(KeyLayerHIDMappingSupport.widenedBuiltIn(entries).allSatisfy { $0.scope == .all },
                      "a Mac without a built-in keyboard widens built-in layer keys to all")
-        let owned = [ours, superKey]
+        let owned = [KeyLayerOwnedEntry(mapping: ours, layerID: UUID()), KeyLayerOwnedEntry(mapping: superKey, layerID: nil)]
         suite.expect(KeyLayerHIDMappingSupport.decodeOwned(KeyLayerHIDMappingSupport.encodeOwned(owned)) == owned,
-                     "owned entries round trip through defaults")
+                     "owned entries round trip through defaults, with and without a layer")
     }
 
     private static func appPauses(_ suite: TestSuite) {
@@ -563,7 +544,7 @@ enum KeyLayerSupportTests {
         suite.expect(added.layers[1].trigger?.keyCode == key(kVK_RightOption),
                      "a preset takes the first free layer key")
         let layer = added.layers[1]
-        suite.expect(layer.primaryMapping(for: key(kVK_ANSI_J))?.output
+        suite.expect(layer.mapping(for: key(kVK_ANSI_J))?.output
                          == .key(keyCode: key(kVK_LeftArrow), modifiers: [], exact: false)
                          && layer.mappings.count == 10,
                      "ijkl preset maps the ten keys of the keychron navigation layer")
@@ -603,5 +584,319 @@ enum KeyLayerSupportTests {
                      "\(kind): the layer keys a MacBook has are drawn")
         suite.expect(!caps.contains { [kVK_F1, kVK_F5, kVK_F12].contains(Int($0.keyCode)) },
                      "\(kind): the function row is not drawn")
+    }
+}
+
+// MARK: - Regressions and edge cases (refactor audit)
+
+enum KeyLayerEdgeCaseTests {
+    typealias E = KeyLayerEngineTests
+    static let ms: UInt64 = 1_000_000
+    static let escape = LayerOutput.key(keyCode: key(kVK_Escape), modifiers: [], exact: false)
+
+    static func run(_ suite: TestSuite) {
+        suite.run("key layers: engine edge cases") { engine(suite) }
+        suite.run("key layers: model edge cases") { model(suite) }
+        suite.run("key layers: storage tolerance") { storage(suite) }
+        suite.run("key layers: import edge cases") { importer(suite) }
+        suite.run("key layers: mapping table edge cases") { mapping(suite) }
+        suite.run("key layers: sync plan") { plan(suite) }
+        suite.run("key layers: strings contract") { strings(suite) }
+    }
+
+    private static func down(_ e: inout KeyLayerEngine, _ code: UInt16, _ flags: GlobalShortcutModifiers = [],
+                             repeat isRepeat: Bool = false) -> KeyLayerEngine.Decision {
+        e.handle(.keyDown(keyCode: code, flags: flags, isRepeat: isRepeat))[0]
+    }
+
+    private static func tap(_ e: inout KeyLayerEngine, at start: UInt64, flags: GlobalShortcutModifiers = [])
+        -> [KeyLayerEngine.Decision] {
+        _ = e.handle(.triggerDown(layerID: E.nav, flags: flags, timestamp: start * ms))
+        return e.handle(.triggerUp(layerID: E.nav, timestamp: (start + 50) * ms))
+    }
+
+    private static func posts(_ decisions: [KeyLayerEngine.Decision]) -> Int {
+        decisions.filter { if case .postKey = $0 { return true }; return false }.count
+    }
+
+    private static func engine(_ suite: TestSuite) {
+        var held = E.engine([E.navLayer()])
+        _ = held.handle(.triggerDown(layerID: E.nav, flags: [], timestamp: 0))
+        suite.expect(held.toggleLock(E.nav) == [.activeLayersChanged([E.nav])] && held.lockedLayerIDs == [E.nav],
+                     "a menu lock while the layer key is held is reported, so the pill appears")
+
+        var toggle = E.engine([E.navLayer(mode: .toggle, tap: escape)])
+        suite.expect(posts(tap(&toggle, at: 0)) == 0 && toggle.activeLayerIDs == [E.nav],
+                     "toggle mode ignores the tap action")
+        var shiftToggle = E.engine([E.navLayer(mode: .toggle)])
+        let shifted = tap(&shiftToggle, at: 0, flags: [.shift])
+        suite.expect(!shifted.contains(.toggleCapsLock) && shiftToggle.activeLayerIDs == [E.nav],
+                     "shift + caps in toggle mode toggles the layer, not caps lock")
+
+        var double = E.engine([E.navLayer(mode: .holdDoubleTapToLock, tap: escape)])
+        suite.expect(posts(tap(&double, at: 0)) == 2, "the first tap of a double tap sends the tap action")
+        suite.expect(posts(tap(&double, at: 150)) == 0 && double.lockedLayerIDs == [E.nav],
+                     "the second tap locks without sending it")
+        suite.expect(posts(tap(&double, at: 5_000)) == 0 && double.activeLayerIDs.isEmpty,
+                     "the unlocking tap sends nothing")
+        var slow = E.engine([E.navLayer(mode: .holdDoubleTapToLock, tap: escape)])
+        _ = tap(&slow, at: 0)
+        suite.expect(posts(tap(&slow, at: 500)) == 2 && slow.lockedLayerIDs.isEmpty,
+                     "taps further apart than twice the tap term don't lock")
+
+        var mods = E.engine([E.navLayer(tap: escape)])
+        _ = mods.handle(.triggerDown(layerID: E.nav, flags: [.command], timestamp: 0))
+        suite.expect(mods.handle(.triggerUp(layerID: E.nav, timestamp: 50 * ms)).contains(
+            .postKey(keyCode: key(kVK_Escape), flags: [.command], down: true)),
+                     "a tap action merges modifiers held at the press")
+        var interrupted = E.engine([E.navLayer(tap: escape)])
+        _ = interrupted.handle(.triggerDown(layerID: E.nav, flags: [], timestamp: 0))
+        _ = interrupted.handle(.modifiersChanged)
+        suite.expect(posts(interrupted.handle(.triggerUp(layerID: E.nav, timestamp: 50 * ms))) == 0,
+                     "a modifier change during the hold cancels the tap")
+        var backwards = E.engine([E.navLayer(tap: escape)])
+        _ = backwards.handle(.triggerDown(layerID: E.nav, flags: [], timestamp: 1_000 * ms))
+        suite.expect(posts(backwards.handle(.triggerUp(layerID: E.nav, timestamp: 900 * ms))) == 0,
+                     "a clock that runs backwards is not a tap")
+        var unknown = E.engine([E.navLayer()])
+        suite.expect(unknown.handle(.triggerDown(layerID: UUID(), flags: [], timestamp: 0)) == [.swallow]
+                         && unknown.handle(.triggerUp(layerID: E.nav, timestamp: 0)) == [.swallow],
+                     "unknown or never-pressed layer keys are swallowed without a layer change")
+
+        var hyper = E.engine([E.navLayer(unset: [.control, .option])])
+        _ = hyper.handle(.triggerDown(layerID: E.nav, flags: [], timestamp: 0))
+        _ = down(&hyper, E.q)
+        _ = hyper.handle(.triggerUp(layerID: E.nav, timestamp: 900 * ms))
+        suite.expect(down(&hyper, E.q, [.shift], repeat: true) == .replace(keyCode: E.q, flags: [.control, .option, .shift]),
+                     "a blank key keeps the added modifiers through repeats after the layer key is up")
+        suite.expect(hyper.handle(.keyUp(keyCode: E.q)) == [.replace(keyCode: E.q, flags: [.control, .option, .shift])],
+                     "and releases with them")
+        suite.expect(down(&hyper, key(kVK_Shift)) == .pass, "a modifier key itself is never given modifiers")
+
+        var exact = E.engine([E.navLayer()])
+        _ = exact.handle(.triggerDown(layerID: E.nav, flags: [], timestamp: 0))
+        _ = down(&exact, key(kVK_ANSI_O))
+        suite.expect(down(&exact, key(kVK_ANSI_O), [.shift, .option], repeat: true)
+                         == .replace(keyCode: key(kVK_End), flags: [.command]),
+                     "an exact output ignores modifiers pressed during repeat")
+
+        var locked = E.engine([E.navLayer()])
+        _ = locked.toggleLock(E.nav)
+        suite.expect(locked.reset() == [.activeLayersChanged([])] && locked.lockedLayerIDs.isEmpty,
+                     "reset unlocks a locked layer")
+        var idle = E.engine([E.navLayer()])
+        suite.expect(idle.reset().isEmpty, "reset on an idle engine does nothing")
+    }
+
+    private static func model(_ suite: TestSuite) {
+        let space = key(kVK_Space), k = key(kVK_ANSI_K)
+        let bad = KeyLayer(name: "Bad", trigger: LayerTrigger(keyCode: space, scope: .builtIn))
+        let good = KeyLayer(name: "Good", trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .builtIn),
+                            mappings: [LayerMapping(physicalKeyCode: k, output: .key(keyCode: space, modifiers: [], exact: false)),
+                                       LayerMapping(physicalKeyCode: space, output: .key(keyCode: key(kVK_LeftArrow),
+                                                                                         modifiers: [], exact: false))])
+        let cleaned = KeyLayerConfiguration.sanitized(KeyLayerConfiguration(layers: [bad, good]))
+        suite.expect(cleaned.layers[0].trigger == nil && cleaned.layers[1].mappings.count == 2,
+                     "a dropped invalid layer key doesn't strip that key's mappings elsewhere")
+        suite.expect(KeyLayerConfiguration.sanitized(cleaned) == cleaned, "sanitize is idempotent")
+        var badTap = good
+        badTap.tapAction = .key(keyCode: KeyLayerKeys.capsLock, modifiers: [], exact: false)
+        suite.expect(KeyLayerConfiguration.sanitized(KeyLayerConfiguration(layers: [badTap])).layers[0].tapAction == nil,
+                     "sanitize drops a tap action that can't be sent")
+
+        let builtIn = KeyLayer(name: "A", trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .builtIn))
+        let external = KeyLayer(name: "B", trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .external))
+        let pair = KeyLayerConfiguration(layers: [builtIn, external])
+        suite.expect(pair.allowedScopes(for: builtIn.id) == [.builtIn],
+                     "a scope that would overlap another layer on the same key isn't offered")
+        suite.expect(!pair.triggerChoices(for: builtIn.id, candidates: KeyLayerKeys.layerKeyChoices).isEmpty
+                         && !pair.triggerChoices(for: KeyLayerConfiguration.makeDefault().layers[0].id,
+                                                 candidates: [KeyLayerKeys.capsLock]).contains(KeyLayerKeys.capsLock),
+                     "a layer key held on overlapping keyboards isn't offered to another layer")
+        var mapped = builtIn
+        mapped.setOutput(.blocked, for: key(kVK_RightOption))
+        suite.expect(mapped.settingTrigger(key(kVK_RightOption)).mapping(for: key(kVK_RightOption)) == nil
+                         && mapped.settingTrigger(key(kVK_RightOption)).trigger?.scope == .builtIn,
+                     "a new layer key keeps the scope and loses its own mapping")
+        let combined = pair.combiningSuperKey(keyCode: KeyLayerKeys.capsLock, modifiers: [.control, .command])
+        suite.expect(combined.layers.allSatisfy { $0.unsetKeyModifiers == [.control, .command] },
+                     "combining gives every layer on the Super key's key its modifiers")
+        let appended = KeyLayerConfiguration.makeDefault().appending(KeyLayer(name: "New", trigger: nil))
+        suite.expect(appended.layers.last?.trigger?.keyCode == key(kVK_RightOption) && appended.layers.last?.colorIndex == 1,
+                     "an appended layer takes the next free key and colour")
+        suite.expect(KeyLayerConfiguration.makeDefault().layers[0].name.isEmpty,
+                     "the default layer is stored unnamed so it shows a localized name")
+        suite.expect(KeyLayerAppPause.updatingWhileOpen(["gone", "b"], exceptions: ["a", "b"], app: "a", open: true)
+                         == ["a", "b"]
+                         && KeyLayerAppPause.updatingWhileOpen(["a"], exceptions: ["a"], app: "a", open: false).isEmpty
+                         && KeyLayerAppPause.updatingWhileOpen([], exceptions: [], app: "x", open: true).isEmpty,
+                     "the while-open list stays sorted, drops stale apps and only holds listed ones")
+        suite.expect(KeyLayerAppPause.reason(exceptions: ["a", "b"], whileOpen: ["b"], frontmost: ["a"],
+                                             running: [["a"], ["b"]]) == .open
+                         && KeyLayerAppPause.reason(exceptions: ["/bin/x"], whileOpen: [], frontmost: ["id", "/bin/x"],
+                                                    running: []) == .inFront,
+                     "an open app outranks a front one; a listed path matches the front app")
+    }
+
+    private static func storage(_ suite: TestSuite) {
+        let goodID = UUID().uuidString
+        let mixed = """
+        {"layers":[{"id":"\(goodID)","name":"Keep","mappings":[{"key":38,"output":{"kind":"blocked"}},{"key":"x"}]},
+                   {"id":"\(UUID().uuidString)","name":5},
+                   {"id":"not-a-uuid","name":"Drop"}],
+         "tapTermMilliseconds":5}
+        """
+        let decoded = KeyLayerStorage.decode(mixed)
+        suite.expect(decoded?.layers.count == 1 && decoded?.layers[0].mappings.count == 1,
+                     "one malformed layer or mapping doesn't wipe the rest")
+        suite.expect(decoded?.tapTermMilliseconds == 120, "a stored tap term is clamped")
+        let sparse = KeyLayerStorage.decode("""
+        {"layers":[{"id":"\(goodID)","trigger":{"keyCode":57},"tapAction":{"kind":"later"}}]}
+        """)
+        suite.expect(sparse?.layers.first.map { $0.trigger == nil && $0.mode == .hold && $0.tapAction == nil
+                                                && $0.mappings.isEmpty && $0.name.isEmpty } == true
+                         && sparse?.tapTermMilliseconds == 200,
+                     "missing fields fall back to defaults instead of failing the layer")
+        let defaults = UserDefaults(suiteName: "com.vorssaint.tests.keyLayers")!
+        let configuration = KeyLayerConfiguration(layers: [KeyLayerModelTests.sampleLayer()])
+        KeyLayerStorage.save(configuration, to: defaults)
+        suite.expect(KeyLayerStorage.load(from: defaults) == configuration, "save then load returns the same configuration")
+        defaults.removeObject(forKey: DefaultsKey.keyLayersConfiguration)
+    }
+
+    private static func importer(_ suite: TestSuite) {
+        let old = """
+        {"keymap":[[{"row":0,"col":1,"val":20737},{"row":0,"col":0,"val":13}],
+                   [{"row":0,"col":1,"val":1},{"row":0,"col":0,"val":80}]]}
+        """
+        let oldLayer = (try? KeymapImport.parse(Data(old.utf8)))?.layer(1, keepBlankKeys: true)
+        suite.expect(oldLayer?.layerKeyCount == 1 && oldLayer?.mappings.first?.output
+                         == .key(keyCode: key(kVK_LeftArrow), modifiers: [], exact: false),
+                     "an old-numbering keychron file imports, whatever the entry order")
+        suite.expect(KeymapImport.decode(value: 0x5301, newNumbering: false) == .layerKey(layer: 1)
+                         && KeymapImport.decode(value: 0x5801, newNumbering: false) == .layerKey(layer: 1)
+                         && KeymapImport.decode(value: 0x5101, newNumbering: true) == .unsupported,
+                     "old TG and TT decode; old values are unsupported under new numbering")
+        let vialOld = """
+        {"vial_protocol":5,"layout":[[["KC_J","0x5101"]],[["KC_LEFT","KC_TRNS"]]]}
+        """
+        suite.expect((try? KeymapImport.parse(Data(vialOld.utf8)))?.layer(1, keepBlankKeys: false).layerKeyCount == 1,
+                     "vial protocol 5 reads hex layer keys with old numbering")
+        let lt = """
+        {"layers":[["LT(1,KC_SPC)","KC_J"],["KC_ESC","KC_LEFT"]]}
+        """
+        let ltLayer = (try? KeymapImport.parse(Data(lt.utf8)))?.layer(1, keepBlankKeys: true)
+        suite.expect(ltLayer?.mappings.count == 1 && ltLayer?.skipped.isEmpty == true && ltLayer?.layerKeyCount == 1,
+                     "a layer-tap key on the base is a layer key, not a position to map")
+        suite.expect(KeymapImport.decode(value: 0x1106, newNumbering: true) == .key(usage: 0x06, modifiers: [.control])
+                         && KeymapImport.decode(name: "LCTL(LSFT(KC_A))", newNumbering: true)
+                             == .key(usage: 0x04, modifiers: [.control, .shift])
+                         && KeymapImport.decode(name: "LCTL(KC_F1)", newNumbering: true) == .functionKey
+                         && KeymapImport.decode(name: "MO(x)", newNumbering: true) == .unsupported,
+                     "modifier masks and wrappers decode; function keys stay function keys")
+        let duplicates = """
+        {"layers":[["KC_SPC","KC_SPC","KC_A"],["KC_NO","KC_ENT","KC_A"]]}
+        """
+        let dupLayer = (try? KeymapImport.parse(Data(duplicates.utf8)))?.layer(1, keepBlankKeys: true)
+        suite.expect(dupLayer?.mappings == [LayerMapping(physicalKeyCode: key(kVK_Space),
+                                                         output: .key(keyCode: key(kVK_Return), modifiers: [], exact: false))],
+                     "a real mapping beats a blank on a duplicate key; a key mapped to itself is skipped")
+        suite.expect((try? KeymapImport.parse(Data(duplicates.utf8)))?.layer(9, keepBlankKeys: true).mappings.isEmpty == true,
+                     "a layer past the end imports nothing")
+    }
+
+    private static func mapping(_ suite: TestSuite) {
+        let layerA = UUID(), layerB = UUID()
+        let configuration = KeyLayerConfiguration(layers: [
+            KeyLayer(id: layerA, name: "A", trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .builtIn)),
+            KeyLayer(id: layerB, name: "B", trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .external)),
+        ])
+        let leftovers = [
+            KeyLayerOwnedEntry(mapping: SuperKeyMapping(source: 0x700000039, destination: 0x70000006F), layerID: layerA),
+            KeyLayerOwnedEntry(mapping: SuperKeyMapping(source: 0x700000039, destination: 0x70000006E), layerID: layerB),
+            KeyLayerOwnedEntry(mapping: SuperKeyMapping(source: 0x7000000E7, destination: SuperKeySupport.triggerUsage),
+                               layerID: nil),
+        ]
+        suite.expect(KeyLayerHIDMappingSupport.layerKeyCodes(owned: leftovers, configuration: configuration)
+                         == [key(kVK_F20): layerA, key(kVK_F19): layerB],
+                     "leftover entries map to the right layer when two layers share a key")
+        suite.expect(KeyLayerHIDMappingSupport.decodeOwned(nil).isEmpty
+                         && KeyLayerHIDMappingSupport.decodeOwned("1:2,junk,3,4:x,5:6:7,-1:2,8:9,").count == 2
+                         && KeyLayerHIDMappingSupport.encodeOwned([]).isEmpty,
+                     "malformed owned records are skipped")
+        let manyLayers = KeyLayerConfiguration(layers: KeyLayerKeys.layerKeyChoices.prefix(9).map {
+            KeyLayer(name: "x", trigger: LayerTrigger(keyCode: $0, scope: .all))
+        })
+        suite.expect(KeyLayerHIDMappingSupport.requests(for: manyLayers, widenScopes: false).count
+                         == KeyLayerHIDMappingSupport.maximumLayerKeys,
+                     "no more layer keys are requested than there are spare destinations")
+        suite.expect(KeyLayerKeys.layerKeyChoices.allSatisfy { KeyLayerHIDMappingSupport.usage(forKeyCode: $0) != nil },
+                     "every offered layer key has a HID usage")
+        let superKey = SuperKeyMapping(source: 0x7000000E7, destination: SuperKeySupport.triggerUsage)
+        let setAndEmpty = "0x1 UserKeyMapping (\n{HIDKeyboardModifierMappingDst=\(superKey.destination);HIDKeyboardModifierMappingSrc=\(superKey.source);}\n)\n0x2 UserKeyMapping (\n)"
+        suite.expect(KeyLayerHIDMappingSupport.foreignMappings(in: setAndEmpty, owned: []) == .inconsistent,
+                     "a keyboard explicitly set empty still disagrees")
+    }
+
+    private static func plan(_ suite: TestSuite) {
+        let stored = KeyLayerConfiguration.makeDefault()
+        let superKeyOn = KeyLayerSyncPlan.make(stored: stored, superKeyOn: true, superKeyCode: KeyLayerKeys.capsLock,
+                                               superKeyMappingMayExist: true)
+        suite.expect(superKeyOn.superKeyConflicts == [KeyLayerKeys.capsLock]
+                         && superKeyOn.configuration.layers[0].trigger == nil && superKeyOn.requests.isEmpty,
+                     "the Super key's own key comes off every layer while it is on")
+        let lingering = KeyLayerSyncPlan.make(stored: stored, superKeyOn: false, superKeyCode: KeyLayerKeys.capsLock,
+                                              superKeyMappingMayExist: true)
+        suite.expect(lingering.widenScopes && lingering.superKeyConflicts.isEmpty
+                         && lingering.requests.allSatisfy { $0.scope == .all },
+                     "a Super key mapping that may still exist widens layer keys without a conflict")
+        let off = KeyLayerSyncPlan.make(stored: stored, superKeyOn: false, superKeyCode: KeyLayerKeys.capsLock,
+                                        superKeyMappingMayExist: false)
+        suite.expect(!off.widenScopes && off.configuration == stored && off.settledStatus == .running,
+                     "with the Super key off nothing changes")
+        let id = stored.layers[0].id
+        let applied = off.outcome(of: .applied([id: key(kVK_F20)]), leftover: [:])
+        suite.expect(applied == .init(status: .running, capturing: true, triggerLayers: [key(kVK_F20): id], retry: false),
+                     "an applied write captures its layer keys")
+        suite.expect(off.outcome(of: .noKeyboard, leftover: [:]) == .init(status: .waitingForKeyboard, capturing: false,
+                                                                           triggerLayers: [:], retry: true),
+                     "no keyboard yet retries")
+        suite.expect(off.outcome(of: .inconsistent, leftover: [key(kVK_F20): id])
+                         == .init(status: .inconsistentKeyboards, capturing: true, triggerLayers: [key(kVK_F20): id],
+                                  retry: false),
+                     "leftover entries keep working as layer keys after a failed write")
+        suite.expect(superKeyOn.outcome(of: .conflict([0x7000000E6]), leftover: [:]).status
+                         == .conflict([key(kVK_RightOption), KeyLayerKeys.capsLock]),
+                     "a conflict names the refused keys and the Super key's")
+        suite.expect(KeyLayersStatus.conflict([]).isSettled && !KeyLayersStatus.systemRefused.isSettled,
+                     "only running and conflict count as settled")
+    }
+
+    private static func strings(_ suite: TestSuite) {
+        for language in AppLanguage.allCases {
+            let text = FeatureStrings.keyLayers(language)
+            let all = Mirror(reflecting: text).children.compactMap { $0.value as? String }
+            suite.expect(!all.contains { $0.contains("—") }, "\(language): no em-dashes")
+            suite.expect(text.searchKeywords.allSatisfy { !$0.isEmpty }, "\(language): search keywords are filled")
+            for (field, specifiers) in [(text.statusConflictFormat, ["%@"]), (text.superKeyConflictFormat, ["%@"]),
+                                        (text.newLayerNameFormat, ["%d"]), (text.importLayerKeysFormat, ["%d"]),
+                                        (text.importSummaryFormat, ["%1$d", "%2$d", "%3$d"]),
+                                        (text.deleteConfirmMessageFormat, ["%@"]), (text.leftKeyFormat, ["%@"]),
+                                        (text.rightKeyFormat, ["%@"])] {
+                suite.expect(specifiers.allSatisfy(field.contains), "\(language): \(field) keeps its placeholders")
+            }
+            suite.expect(text.keyName(KeyLayerKeys.capsLock, capsLock: "CL") == "CL"
+                             && text.keyName(key(kVK_RightOption), capsLock: "").contains(text.keyOption)
+                             && text.keyName(key(kVK_ANSI_J), capsLock: "", typed: { _ in "Ж" }) == "Ж",
+                         "\(language): key names come from the language")
+            suite.expect(text.name(of: KeyLayerConfiguration.makeDefault().layers[0]) == text.defaultLayerName,
+                         "\(language): the default layer shows the localized name")
+        }
+        suite.expect(KeyLayerKeys.legendTable { $0 == key(kVK_ANSI_J) ? "ж" : ($0 == key(kVK_ANSI_K) ? " " : nil) }
+                         == [key(kVK_ANSI_J): "Ж"],
+                     "legends are capitalized and blank answers dropped")
+        suite.expect(KeyLayerKeys.legend(for: .key(keyCode: key(kVK_LeftArrow), modifiers: [.command, .option], exact: false))
+                         == "⌥⌘←" && KeyLayerKeys.legend(for: .blocked).isEmpty,
+                     "output legends list modifiers in macOS order")
     }
 }

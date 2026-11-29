@@ -1678,14 +1678,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
         // Keyboard Layers: lock a layer on (or off) without holding its key.
         if AppFeature.keyboardLayers.isAvailable, KeyLayersService.shared.status == .running {
-            let layers = KeyLayerStorage.load(from: .standard).layers.filter { $0.trigger != nil }
+            let text = FeatureStrings.keyLayers(L10n.shared.language)
+            let layers = (KeyLayersService.shared.runningConfiguration?.layers ?? []).filter { $0.trigger != nil }
             if !layers.isEmpty {
-                let layersItem = NSMenuItem(title: FeatureStrings.keyLayers(L10n.shared.language).pageTitle,
+                let layersItem = NSMenuItem(title: text.pageTitle,
                                             action: nil, keyEquivalent: "")
                 let submenu = NSMenu()
                 let locked = KeyLayersService.shared.lockedLayerIDs
                 for layer in layers {
-                    let item = NSMenuItem(title: layer.name, action: #selector(menuToggleKeyLayer(_:)),
+                    let item = NSMenuItem(title: text.name(of: layer), action: #selector(menuToggleKeyLayer(_:)),
                                           keyEquivalent: "")
                     item.target = self
                     item.representedObject = layer.id

@@ -16,8 +16,6 @@ import Foundation
 /// (GPL-2.0-or-later), and the pre-0.19 numbering VIA keeps in
 /// `src/utils/key-to-byte/v10.ts`.
 enum KeymapImport {
-    enum Format: Equatable { case keychronLauncher, via, vial }
-
     enum ImportError: Error, Equatable {
         case notAKeymap
         case noLayers
@@ -51,7 +49,6 @@ enum KeymapImport {
     }
 
     struct Keymap: Equatable {
-        let format: Format
         /// Every layer, each position in the same order on every layer.
         let layers: [[Keycode]]
 
@@ -69,25 +66,24 @@ enum KeymapImport {
             var result = ImportedLayer(mappings: [], skipped: [], layerKeyCount: 0)
             guard layers.indices.contains(index) else { return result }
             result.layerKeyCount = layers[base].filter { $0 == .layerKey(layer: index) }.count
-            for (position, code) in layers[index].enumerated() {
-                if code == .transparent { continue }
+            for (position, code) in layers[index].enumerated() where code != .transparent {
                 guard let physical = physicalKey(at: position, from: base) else {
                     // Empty positions, layer keys and keys this feature does
                     // not support on the base: only worth reporting when the
                     // layer meant something there.
-                    if code != .none, baseKeycode(at: position, from: base) != .none,
-                       !isLayerKey(baseKeycode(at: position, from: base)) {
+                    let baseCode = baseKeycode(at: position, from: base)
+                    if code != .none, baseCode != .none, !isLayerKey(baseCode) {
                         result.skipped.append(Skip(position: position, reason: skipReason(code, base: true)))
                     }
                     continue
                 }
                 switch code {
                 case .transparent:
-                    continue
+                    continue  // Filtered by the loop; kept for an exhaustive switch.
                 case .none:
                     if keepBlankKeys, !KeyLayerKeys.isModifier(physical) {
                         result.mappings.append(LayerMapping(physicalKeyCode: physical,
-                                                            whenModifiers: nil, output: .blocked))
+                                                            output: .blocked))
                     }
                 case .key(let usage, let modifiers):
                     guard let output = KeyLayerKeys.keyCodeForHIDUsage[usage],
@@ -100,8 +96,7 @@ enum KeymapImport {
                     }
                     if output == physical, modifiers.isEmpty { continue }
                     result.mappings.append(LayerMapping(
-                        physicalKeyCode: physical, whenModifiers: nil,
-                        output: .key(keyCode: output, modifiers: modifiers, exact: false)))
+                        physicalKeyCode: physical, output: .key(keyCode: output, modifiers: modifiers, exact: false)))
                 case .layerKey, .functionKey, .unsupported:
                     result.skipped.append(Skip(position: position, reason: skipReason(code, base: false)))
                 }
@@ -165,11 +160,11 @@ enum KeymapImport {
             keymap = parseKeychron(layers)
         } else if let layers = root["layout"] as? [[[Any]]] {
             let protocolVersion = root["vial_protocol"] as? Int ?? 6
-            keymap = Keymap(format: .vial, layers: layers.map { rows in
+            keymap = Keymap(layers: layers.map { rows in
                 rows.flatMap { $0 }.map { decode(name: $0, newNumbering: protocolVersion >= 6) }
             })
         } else if let layers = root["layers"] as? [[Any]] {
-            keymap = Keymap(format: .via, layers: layers.map { layer in
+            keymap = Keymap(layers: layers.map { layer in
                 layer.map { decode(name: $0, newNumbering: true) }
             })
         } else {
@@ -192,8 +187,7 @@ enum KeymapImport {
             .map(\.2)
         }
         let newNumbering = usesNewNumbering(ordered.flatMap { $0 })
-        return Keymap(format: .keychronLauncher,
-                      layers: ordered.map { $0.map { decode(value: $0, newNumbering: newNumbering) } })
+        return Keymap(layers: ordered.map { $0.map { decode(value: $0, newNumbering: newNumbering) } })
     }
 
     /// QMK renumbered its layer keycodes in 0.19 (2022-11). Only blocks that

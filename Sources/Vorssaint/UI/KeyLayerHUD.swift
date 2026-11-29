@@ -16,21 +16,16 @@ final class KeyLayerHUD {
 
     private init() {}
 
-    /// Main thread. Reads what to show from the service and the stored layers.
+    /// Main thread. Shows the running configuration's locked layers.
     func update() {
-        let configuration = KeyLayerStorage.load(from: .standard)
-        let locked = KeyLayersService.shared.lockedLayerIDs
-        let layers: [KeyLayer]
-        switch configuration.hudMode {
-        case .never: layers = []
-        case .lockedOnly: layers = configuration.layers.filter { locked.contains($0.id) }
-        case .always: layers = configuration.layers.filter { KeyLayersService.shared.activeLayerIDs.contains($0.id) }
-        }
+        let service = KeyLayersService.shared
+        let layers = (service.runningConfiguration?.layers ?? []).filter { service.lockedLayerIDs.contains($0.id) }
         guard !layers.isEmpty, let screen = NSScreen.main else {
             panel?.orderOut(nil)
             return
         }
-        let host = NSHostingView(rootView: KeyLayerHUDView(layers: layers))
+        let text = FeatureStrings.keyLayers(L10n.shared.language)
+        let host = NSHostingView(rootView: KeyLayerHUDView(names: layers.map { (text.name(of: $0), $0.colorIndex) }))
         let size = host.fittingSize
         let panel = self.panel ?? makePanel()
         self.panel = panel
@@ -56,11 +51,11 @@ final class KeyLayerHUD {
 }
 
 private struct KeyLayerHUDView: View {
-    let layers: [KeyLayer]
+    let names: [(name: String, colorIndex: Int)]
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(layers) { layer in
+            ForEach(Array(names.enumerated()), id: \.offset) { _, layer in
                 HStack(spacing: 6) {
                     Circle().fill(KeyLayersSettings.color(layer.colorIndex)).frame(width: 9, height: 9)
                     Text(layer.name).font(.system(size: 13, weight: .semibold))

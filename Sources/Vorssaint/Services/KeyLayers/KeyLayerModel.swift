@@ -9,12 +9,12 @@ import Foundation
 /// but the keyboard mapping table can, so the scope lives with the layer key:
 /// only the scoped keyboard's key becomes the layer key. A keyboard whose own
 /// firmware already has layers is then never layered twice.
-enum LayerDeviceScope: String, Codable, CaseIterable {
+enum LayerDeviceScope: String {
     case builtIn, all, external
 }
 
 /// How a layer key turns its layer on.
-enum LayerMode: String, Codable, CaseIterable {
+enum LayerMode: String {
     /// On while the layer key is down (QMK `MO`).
     case hold
     /// As `hold`; a double tap locks it until the key is tapped again (`TT`).
@@ -40,9 +40,6 @@ struct LayerTrigger: Equatable {
 
 struct LayerMapping: Equatable {
     var physicalKeyCode: UInt16
-    /// Restricts the mapping to presses made with exactly these modifiers
-    /// held. Nil matches any modifiers.
-    var whenModifiers: GlobalShortcutModifiers?
     var output: LayerOutput
 }
 
@@ -50,13 +47,14 @@ struct KeyLayer: Equatable, Identifiable {
     var id: UUID
     var name: String
     var colorIndex: Int
-    /// Nil only while a new layer waits for its key to be recorded.
+    /// Nil when no key is chosen yet, or when loading dropped a key another
+    /// layer already holds. A layer without one never turns on.
     var trigger: LayerTrigger?
     var mode: LayerMode
     /// What a quick tap of the layer key sends. Nil does nothing.
     var tapAction: LayerOutput?
-    /// Added to keys this layer leaves normal, so the layer key can double as
-    /// a Super Key for everything not on the layer. Empty by default.
+    /// Added to every key this layer doesn't assign (normal and blank keys),
+    /// so the layer key doubles as a Super key. Empty by default.
     var unsetKeyModifiers: GlobalShortcutModifiers
     var mappings: [LayerMapping]
 
@@ -73,25 +71,15 @@ struct KeyLayer: Equatable, Identifiable {
         self.mappings = mappings
     }
 
-    /// The mapping the key would use with these modifiers held: a mapping with
-    /// a matching modifier condition beats an unconditional one.
-    func mapping(for keyCode: UInt16, modifiers: GlobalShortcutModifiers) -> LayerMapping? {
-        let candidates = mappings.filter { $0.physicalKeyCode == keyCode }
-        return candidates.first { $0.whenModifiers == modifiers }
-            ?? candidates.first { $0.whenModifiers == nil }
+    /// What the key does on this layer; nil means it is normal.
+    func mapping(for keyCode: UInt16) -> LayerMapping? {
+        mappings.first { $0.physicalKeyCode == keyCode }
     }
 
-    /// The unconditional mapping of a key, the one the diagram shows.
-    func primaryMapping(for keyCode: UInt16) -> LayerMapping? {
-        mappings.first { $0.physicalKeyCode == keyCode && $0.whenModifiers == nil }
-    }
-
-    /// Sets (or with nil removes) the unconditional mapping of one key.
+    /// Sets (or with nil removes) the mapping of one key.
     mutating func setOutput(_ output: LayerOutput?, for keyCode: UInt16) {
-        mappings.removeAll { $0.physicalKeyCode == keyCode && $0.whenModifiers == nil }
-        if let output {
-            mappings.append(LayerMapping(physicalKeyCode: keyCode, whenModifiers: nil, output: output))
-        }
+        mappings.removeAll { $0.physicalKeyCode == keyCode }
+        if let output { mappings.append(LayerMapping(physicalKeyCode: keyCode, output: output)) }
     }
 
     // MARK: Layer actions
@@ -104,9 +92,8 @@ struct KeyLayer: Equatable, Identifiable {
         for keyCode in allKeyCodes
         where KeyLayerKeys.canBeMapped(keyCode)
             && keyCode != trigger?.keyCode
-            && primaryMapping(for: keyCode) == nil {
-            layer.mappings.append(LayerMapping(physicalKeyCode: keyCode, whenModifiers: nil,
-                                               output: .blocked))
+            && mapping(for: keyCode) == nil {
+            layer.mappings.append(LayerMapping(physicalKeyCode: keyCode, output: .blocked))
         }
         return layer
     }
@@ -126,10 +113,6 @@ struct KeyLayer: Equatable, Identifiable {
     }
 }
 
-enum KeyLayerHUDMode: String, Codable, CaseIterable {
-    case lockedOnly, always, never
-}
-
 struct KeyLayerConfiguration: Equatable {
     static let tapTermRange = 120...400
     static let defaultTapTermMilliseconds = 200
@@ -137,22 +120,19 @@ struct KeyLayerConfiguration: Equatable {
     /// Order is priority: a later layer wins over an earlier one.
     var layers: [KeyLayer]
     var tapTermMilliseconds: Int
-    var hudMode: KeyLayerHUDMode
 
-    init(layers: [KeyLayer], tapTermMilliseconds: Int = defaultTapTermMilliseconds,
-         hudMode: KeyLayerHUDMode = .lockedOnly) {
+    init(layers: [KeyLayer], tapTermMilliseconds: Int = defaultTapTermMilliseconds) {
         self.layers = layers
         self.tapTermMilliseconds = tapTermMilliseconds
-        self.hudMode = hudMode
     }
 
-    /// One empty "Navigation" layer on the built-in keyboard's Caps Lock,
-    /// held to use, with no tap action.
+    /// One empty layer on the built-in keyboard's Caps Lock, held to use, with
+    /// no tap action. Stored unnamed: the page shows a localized name.
     static let defaultLayerID = UUID(uuidString: "6C415952-0000-4000-8000-000000000001")!
 
-    static func makeDefault(name: String = "Navigation") -> KeyLayerConfiguration {
+    static func makeDefault() -> KeyLayerConfiguration {
         KeyLayerConfiguration(layers: [
-            KeyLayer(id: defaultLayerID, name: name, colorIndex: 0,
+            KeyLayer(id: defaultLayerID, name: "", colorIndex: 0,
                      trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .builtIn)),
         ])
     }
@@ -164,8 +144,8 @@ struct KeyLayerConfiguration: Equatable {
         var result = configuration
         result.tapTermMilliseconds = min(tapTermRange.upperBound,
                                          max(tapTermRange.lowerBound, configuration.tapTermMilliseconds))
+        // Layer keys first: only those that survive may block mappings.
         var seenTriggers: [LayerTrigger] = []
-        let triggerKeys = Set(configuration.layers.compactMap { $0.trigger?.keyCode })
         result.layers = configuration.layers.map { layer in
             var layer = layer
             if let trigger = layer.trigger {
@@ -178,6 +158,14 @@ struct KeyLayerConfiguration: Equatable {
                     seenTriggers.append(trigger)
                 }
             }
+            return layer
+        }
+        // A key that is a layer key anywhere can be neither mapped nor sent,
+        // whatever the keyboards: one physical key has one meaning per layer
+        // set, and the drawing has nowhere to show a scoped exception.
+        let triggerKeys = Set(seenTriggers.map(\.keyCode))
+        result.layers = result.layers.map { layer in
+            var layer = layer
             layer.mappings = layer.mappings.filter { mapping in
                 guard KeyLayerKeys.canBeMapped(mapping.physicalKeyCode),
                       !triggerKeys.contains(mapping.physicalKeyCode) else { return false }
@@ -196,6 +184,70 @@ struct KeyLayerConfiguration: Equatable {
     }
 }
 
+// MARK: - Editing
+
+extension KeyLayer {
+    /// The layer with a new layer key, keeping its keyboards. A layer key
+    /// means nothing on its own layer, so any mapping on it goes.
+    func settingTrigger(_ keyCode: UInt16?) -> KeyLayer {
+        var layer = self
+        let scope = trigger?.scope ?? .builtIn
+        layer.trigger = keyCode.map { LayerTrigger(keyCode: $0, scope: scope) }
+        if let keyCode { layer.setOutput(nil, for: keyCode) }
+        return layer
+    }
+}
+
+extension KeyLayerConfiguration {
+    /// Layer keys a layer may pick: those no other layer holds on keyboards
+    /// that overlap this layer's.
+    func triggerChoices(for layerID: UUID, candidates: [UInt16]) -> [UInt16] {
+        let scope = layers.first { $0.id == layerID }?.trigger?.scope ?? .builtIn
+        let taken = layers.compactMap { layer -> UInt16? in
+            guard layer.id != layerID, let trigger = layer.trigger,
+                  KeyLayerKeys.scopesOverlap(trigger.scope, scope) else { return nil }
+            return trigger.keyCode
+        }
+        return candidates.filter { !taken.contains($0) }
+    }
+
+    /// Scopes a layer's key may take without overlapping another layer on the
+    /// same key, which the next load would quietly undo.
+    func allowedScopes(for layerID: UUID) -> [LayerDeviceScope] {
+        guard let keyCode = layers.first(where: { $0.id == layerID })?.trigger?.keyCode else {
+            return [.builtIn, .all, .external]
+        }
+        let others = layers.compactMap { layer -> LayerDeviceScope? in
+            guard layer.id != layerID, let trigger = layer.trigger, trigger.keyCode == keyCode else { return nil }
+            return trigger.scope
+        }
+        return [LayerDeviceScope.builtIn, .all, .external].filter { scope in
+            !others.contains { KeyLayerKeys.scopesOverlap($0, scope) }
+        }
+    }
+
+    /// The Super Key folded into its layers: each layer on its key adds the
+    /// Super Key's modifiers to the keys it doesn't assign.
+    func combiningSuperKey(keyCode: UInt16, modifiers: GlobalShortcutModifiers) -> KeyLayerConfiguration {
+        var result = self
+        for index in result.layers.indices where result.layers[index].trigger?.keyCode == keyCode {
+            result.layers[index].unsetKeyModifiers = modifiers
+        }
+        return result
+    }
+
+    /// Adds an imported or preset layer on the next free layer key, with the
+    /// next colour.
+    func appending(_ layer: KeyLayer) -> KeyLayerConfiguration {
+        var layer = layer
+        layer.colorIndex = layers.count
+        layer.trigger = KeyLayerPresets.firstFreeTrigger(in: self)
+        var result = self
+        result.layers.append(layer)
+        return KeyLayerConfiguration.sanitized(result)
+    }
+}
+
 // MARK: - Storage
 
 /// The JSON written to defaults. Kept apart from the model so the model stays
@@ -203,21 +255,35 @@ struct KeyLayerConfiguration: Equatable {
 /// one mapping instead of failing the whole load.
 enum KeyLayerStorage {
     private struct StoredConfiguration: Codable {
-        var version = 1
-        var layers: [StoredLayer]
+        /// Optional so a record without it still decodes; written as 1.
+        var version: Int? = 1
+        var layers: [Lenient<StoredLayer>]
         var tapTermMilliseconds: Int?
-        var hudMode: String?
     }
 
+    /// Fields a newer or damaged record may lack are optional, and each layer
+    /// and mapping decodes on its own: one bad entry must not reset the whole
+    /// configuration, which the next save would then write over the user's.
     private struct StoredLayer: Codable {
         var id: String
-        var name: String
-        var colorIndex: Int
-        var trigger: StoredTrigger?
-        var mode: String
-        var tapAction: StoredOutput?
-        var unsetKeyModifiers: [String]
-        var mappings: [StoredMapping]
+        var name: String?
+        var colorIndex: Int?
+        var trigger: Lenient<StoredTrigger>?
+        var mode: String?
+        var tapAction: Lenient<StoredOutput>?
+        var unsetKeyModifiers: [String]?
+        var mappings: [Lenient<StoredMapping>]?
+    }
+
+    /// Decodes to nil instead of failing its container.
+    private struct Lenient<Value: Codable>: Codable {
+        let value: Value?
+
+        init(_ value: Value) { self.value = value }
+
+        init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
+
+        func encode(to encoder: Encoder) throws { try value.encode(to: encoder) }
     }
 
     private struct StoredTrigger: Codable {
@@ -227,7 +293,6 @@ enum KeyLayerStorage {
 
     private struct StoredMapping: Codable {
         var key: Int
-        var when: [String]?
         var output: StoredOutput
     }
 
@@ -242,9 +307,8 @@ enum KeyLayerStorage {
 
     static func encode(_ configuration: KeyLayerConfiguration) -> String {
         let stored = StoredConfiguration(
-            layers: configuration.layers.map(storedLayer),
-            tapTermMilliseconds: configuration.tapTermMilliseconds,
-            hudMode: configuration.hudMode.rawValue
+            layers: configuration.layers.map { Lenient(storedLayer($0)) },
+            tapTermMilliseconds: configuration.tapTermMilliseconds
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -258,11 +322,10 @@ enum KeyLayerStorage {
         guard let data = text?.data(using: .utf8),
               let stored = try? JSONDecoder().decode(StoredConfiguration.self, from: data)
         else { return nil }
-        let layers = stored.layers.compactMap(layer(from:))
+        let layers = stored.layers.compactMap { $0.value.flatMap(layer(from:)) }
         return KeyLayerConfiguration.sanitized(KeyLayerConfiguration(
             layers: layers,
-            tapTermMilliseconds: stored.tapTermMilliseconds ?? KeyLayerConfiguration.defaultTapTermMilliseconds,
-            hudMode: stored.hudMode.flatMap(KeyLayerHUDMode.init(rawValue:)) ?? .lockedOnly
+            tapTermMilliseconds: stored.tapTermMilliseconds ?? KeyLayerConfiguration.defaultTapTermMilliseconds
         ))
     }
 
@@ -280,14 +343,12 @@ enum KeyLayerStorage {
             id: layer.id.uuidString,
             name: layer.name,
             colorIndex: layer.colorIndex,
-            trigger: layer.trigger.map { StoredTrigger(keyCode: Int($0.keyCode), scope: $0.scope.rawValue) },
+            trigger: layer.trigger.map { Lenient(StoredTrigger(keyCode: Int($0.keyCode), scope: $0.scope.rawValue)) },
             mode: layer.mode.rawValue,
-            tapAction: layer.tapAction.map(storedOutput),
+            tapAction: layer.tapAction.map { Lenient(storedOutput($0)) },
             unsetKeyModifiers: layer.unsetKeyModifiers.storageTokens,
             mappings: layer.mappings.map {
-                StoredMapping(key: Int($0.physicalKeyCode),
-                              when: $0.whenModifiers?.storageTokens,
-                              output: storedOutput($0.output))
+                Lenient(StoredMapping(key: Int($0.physicalKeyCode), output: storedOutput($0.output)))
             }
         )
     }
@@ -306,22 +367,20 @@ enum KeyLayerStorage {
         guard let id = UUID(uuidString: stored.id) else { return nil }
         return KeyLayer(
             id: id,
-            name: stored.name,
-            colorIndex: stored.colorIndex,
-            trigger: stored.trigger.flatMap { trigger in
+            name: stored.name ?? "",
+            colorIndex: stored.colorIndex ?? 0,
+            trigger: stored.trigger?.value.flatMap { trigger in
                 guard let keyCode = keyCode(trigger.keyCode),
                       let scope = LayerDeviceScope(rawValue: trigger.scope) else { return nil }
                 return LayerTrigger(keyCode: keyCode, scope: scope)
             },
-            mode: LayerMode(rawValue: stored.mode) ?? .hold,
-            tapAction: stored.tapAction.flatMap(output(from:)),
-            unsetKeyModifiers: modifiers(stored.unsetKeyModifiers),
-            mappings: stored.mappings.compactMap { mapping in
+            mode: stored.mode.flatMap(LayerMode.init(rawValue:)) ?? .hold,
+            tapAction: stored.tapAction?.value.flatMap(output(from:)),
+            unsetKeyModifiers: modifiers(stored.unsetKeyModifiers ?? []),
+            mappings: (stored.mappings ?? []).compactMap { $0.value }.compactMap { mapping in
                 guard let keyCode = keyCode(mapping.key),
                       let output = output(from: mapping.output) else { return nil }
-                return LayerMapping(physicalKeyCode: keyCode,
-                                    whenModifiers: mapping.when.map(modifiers),
-                                    output: output)
+                return LayerMapping(physicalKeyCode: keyCode, output: output)
             }
         )
     }

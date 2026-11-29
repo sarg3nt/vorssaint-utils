@@ -638,6 +638,33 @@ Implemented on `feature/keyboard-layers`. Everything below compiles and the `key
 | Keychron Q11 with layer key on Right Control, All keyboards (J and ⌃⌥⌘4) | Pass   | Failed at first: the Q11 sends full-rollover keys through a mouse-usage interface. Fixed in `fb616ebb` by matching every service with a keyboard usage                                                                                                                                |
 | `killall -9` cleanup with the wider match                                | Pass   | Every service, including the Q11's second one, came back clean                                                                                                                                                                                                                        |
 
+### Refactor (2026-11-28)
+
+Three read-only audits (dead code, test coverage, conventions and translations), then fixes:
+
+- **Bugs found by the coverage audit and fixed, each with a regression test:**
+  - A menu lock while the layer key was held wasn't reported.
+  - Leftover entries mapped to the wrong layer when two layers shared a key; owned entries now record their layer.
+  - An invalid layer key on one layer stripped that key's mappings everywhere.
+  - One malformed stored layer reset the whole configuration; decoding is now per layer and per mapping.
+  - The scope picker allowed overlaps that the next load undid.
+- **Logic moved out of the service and the settings page into pure, tested code:** `KeyLayerSyncPlan` (conflicts, widening, requests, how a write result reads), and in `KeyLayerConfiguration` the editing helpers (trigger choices, allowed scopes, combining with the Super key, appending).
+- **Removed:**
+  - Modifier-conditioned mappings and the HUD mode, which had no UI.
+  - Unused helpers, conformances and the import format tag.
+  - The troubleshooting debug logs.
+  - The unused `MouseExceptionsList` option, and the unreachable exception strings.
+- **Localization:**
+  - Key names, modifier names and the default layer name are now localized.
+  - "Super key" casing matches the Super key page, and the page title is sentence case.
+  - Captions were corrected, em-dashes removed, the two caption sentences no longer joined with a space, and conflict lists joined with `ListFormatter`.
+- **Shared code:** `KeyCapLabel` and `ModifierKeyCapButton` are now used by both the Super key and layers pages. `HIDMappingTableLock` moved to `Services/`.
+- **Backup:** `keyLayersExceptionsWhileOpen` now gets the same local-path filtering and carry-over as the exception lists.
+- **Kept on purpose:**
+  - The Super key's Caps Lock helpers stay duplicated: its test double copies those methods verbatim.
+  - `KeyLayersService.swift` stays one file: splitting it would loosen `private` access, and files of that size are normal in this repo.
+  - This plan file is fork-only. Drop it, or move it out of the branch, before any upstream PR.
+
 ### Notes for the PR
 
 - **Possible Super Key bug, not fixed here.** `SuperKeyService` arms the same kind of held-key watchdog on its F18 layer key (`reevaluateHold` → `readPhysicalKeyDown`, reading `CGEventSource.keyState(.hidSystemState, …)`). On hardware, that read reported Keyboard Layers' swallowed F20 key as up even while it was held. If the Super Key's F18 behaves the same, a Super Key held for longer than its watchdog interval (3 s or more) would drop its modifiers. That would go unnoticed in normal use, because the Super Key is usually pressed with one other key and released. Worth its own issue and PR.
@@ -738,7 +765,7 @@ hidutil property --matching '{"DeviceUsagePage":1,"DeviceUsage":6}' --get UserKe
 
 - [ ] 25. Turn the Super Key on with Caps Lock while a layer uses Caps: the app stays responsive (no main-thread wait) and the layer shows the warning with **Use it for this layer** and **Use it for both**.
 - [ ] 26. **Use it for this layer**: the Super Key turns off and Caps + J works.
-- [ ] 27. **Use it for both**: the Super Key turns off, **Use the layer key as a Super Key too** shows its modifiers, Caps + J is Left Arrow, and Caps + 4 (a blank key on an imported layer) fires the ⌃⌥⌘4 shortcut.
+- [ ] 27. **Use it for both**: the Super Key turns off, **Use the layer key as a Super key too** shows its modifiers, Caps + J is Left Arrow, and Caps + 4 (a blank key on an imported layer) fires the ⌃⌥⌘4 shortcut.
 - [ ] 28. With an app paused by Exceptions, the Super Key warning still shows.
 
 ### Exceptions

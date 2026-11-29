@@ -22,14 +22,23 @@ enum KeyLayerKeys {
         UInt16(kVK_RightControl),
     ]
 
-    /// Keys that type nothing on their own, so holding one as a layer key never
-    /// delays typing. Typing keys (Space, letters) are not layer keys yet.
-    private static let nonTypingLayerKeys: Set<UInt16> = modifiers.union([
-        UInt16(kVK_CapsLock), UInt16(kVK_Escape), UInt16(kVK_Help), UInt16(kVK_Home),
-        UInt16(kVK_End), UInt16(kVK_PageUp), UInt16(kVK_PageDown), UInt16(kVK_ForwardDelete),
-        UInt16(kVK_ANSI_KeypadClear), UInt16(kVK_ISO_Section), UInt16(kVK_JIS_Eisu),
-        UInt16(kVK_JIS_Kana),
-    ])
+    /// The keys that can be layer keys, in the order the picker offers them;
+    /// the first ones are what a new layer takes. All type nothing on their
+    /// own, so holding one never delays typing. Typing keys (Space, letters)
+    /// are deliberately not offered.
+    static let layerKeyChoices: [UInt16] = [
+        kVK_CapsLock, kVK_RightOption, kVK_RightCommand, kVK_RightControl, kVK_RightShift,
+        kVK_Option, kVK_Command, kVK_Control, kVK_Shift,
+        kVK_Escape, kVK_Help, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_ForwardDelete,
+        kVK_ANSI_KeypadClear, kVK_ISO_Section, kVK_JIS_Eisu, kVK_JIS_Kana,
+    ].map(UInt16.init)
+
+    private static let layerKeySet = Set(layerKeyChoices)
+
+    /// The modifiers a layer can add, in the Super key page's order.
+    static let modifierChoices: [(modifier: GlobalShortcutModifiers, symbol: String)] = [
+        (.shift, "⇧"), (.control, "⌃"), (.option, "⌥"), (.command, "⌘"),
+    ]
 
     static func isModifier(_ keyCode: UInt16) -> Bool { modifiers.contains(keyCode) }
 
@@ -38,7 +47,7 @@ enum KeyLayerKeys {
             .contains(keyCode)
     }
 
-    static func canBeLayerKey(_ keyCode: UInt16) -> Bool { nonTypingLayerKeys.contains(keyCode) }
+    static func canBeLayerKey(_ keyCode: UInt16) -> Bool { layerKeySet.contains(keyCode) }
 
     /// Keys a layer can give a meaning to. Modifiers stay themselves so held
     /// modifiers always merge into layer outputs.
@@ -46,27 +55,15 @@ enum KeyLayerKeys {
         names[keyCode] != nil && !isModifier(keyCode)
     }
 
-    /// Modifiers are never outputs: a rewritten key-down with a modifier's code
-    /// is not a flags change, so it would act as nothing. Output modifiers ride
-    /// on the output key instead.
+    /// Modifiers are never outputs: a posted key-down with a modifier's code is
+    /// not a flags change, so it would act as nothing. Output modifiers ride on
+    /// the output key instead.
     static func canBeOutput(_ keyCode: UInt16) -> Bool {
         names[keyCode] != nil && keyCode != capsLock && !isModifier(keyCode)
     }
 
     static func scopesOverlap(_ a: LayerDeviceScope, _ b: LayerDeviceScope) -> Bool {
         a == b || a == .all || b == .all
-    }
-
-    /// The modifier a modifier key would add, so a layer key that is
-    /// physically a modifier can keep its flag off every other key.
-    static func modifierFlag(of keyCode: UInt16) -> GlobalShortcutModifiers {
-        switch Int(keyCode) {
-        case kVK_Command, kVK_RightCommand: return .command
-        case kVK_Shift, kVK_RightShift: return .shift
-        case kVK_Option, kVK_RightOption: return .option
-        case kVK_Control, kVK_RightControl: return .control
-        default: return []
-        }
     }
 
     // MARK: - Event flags
@@ -81,7 +78,7 @@ enum KeyLayerKeys {
 
     /// The flags a real press of `keyCode` carries. A hardware arrow arrives
     /// with Fn and numeric-pad set, and the other navigation keys with Fn;
-    /// some text views read those, so a rewritten press carries them too.
+    /// some text views read those, so a posted press carries them too.
     static func eventFlags(for keyCode: UInt16, modifiers: GlobalShortcutModifiers) -> CGEventFlags {
         var flags = modifiers.cgFlags
         if arrows.contains(keyCode) { flags.formUnion([.maskSecondaryFn, .maskNumericPad]) }
@@ -190,7 +187,22 @@ enum KeyLayerKeys {
         return table
     }()
 
-    /// The legend for an output, modifiers first in macOS order: "⌘⌥←".
+    /// What printable keys show in an input source: `typed` answers what a key
+    /// types with no modifiers. Keys with a symbol of their own (arrows,
+    /// Return) keep it; blank or control-character answers are dropped, and
+    /// letters show as capitals, as on a key cap.
+    static func legendTable(typed: (UInt16) -> String?) -> [UInt16: String] {
+        var table: [UInt16: String] = [:]
+        for (keyCode, entry) in names where entry.legend == entry.name {
+            guard let text = typed(keyCode),
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)).isEmpty
+            else { continue }
+            table[keyCode] = text.uppercased()
+        }
+        return table
+    }
+
+    /// The legend for an output, modifiers first in macOS order: "⌃⌥⇧⌘".
     static func legend(for output: LayerOutput, translate: (UInt16) -> String? = { _ in nil }) -> String {
         switch output {
         case .blocked:
