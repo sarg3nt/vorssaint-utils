@@ -273,6 +273,13 @@ enum KeyLayerEngineTests {
         _ = lock.handle(.triggerDown(layerID: nav, flags: [], timestamp: 150 * ms))
         _ = lock.handle(.triggerUp(layerID: nav, timestamp: 200 * ms))
         suite.expect(lock.activeLayerIDs == [nav], "double tap locks a holdDoubleTapToLock layer")
+        suite.expect(lock.lockedLayerIDs == [nav], "and reports it as locked")
+        var lockReport = engine([navLayer(mode: .holdDoubleTapToLock)])
+        _ = lockReport.handle(.triggerDown(layerID: nav, flags: [], timestamp: 0))
+        _ = lockReport.handle(.triggerUp(layerID: nav, timestamp: 50 * ms))
+        _ = lockReport.handle(.triggerDown(layerID: nav, flags: [], timestamp: 150 * ms))
+        suite.expect(lockReport.handle(.triggerUp(layerID: nav, timestamp: 200 * ms)).contains(.activeLayersChanged([nav])),
+                     "locking by double tap is reported even though the layer never went off")
         suite.expect(down(&lock, j) == .rewrite(keyCode: left, flags: []), "a locked layer maps keys")
         _ = lock.handle(.keyUp(keyCode: j))
         _ = lock.handle(.triggerDown(layerID: nav, flags: [], timestamp: 5_000 * ms))

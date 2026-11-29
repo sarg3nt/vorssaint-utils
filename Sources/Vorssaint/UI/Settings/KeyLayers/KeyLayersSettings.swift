@@ -320,6 +320,8 @@ struct KeyLayersSettings: View {
                 configuration.layers.removeAll { $0.id == id }
                 selectedLayerID = configuration.layers.first?.id
             }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
         }
     }
 

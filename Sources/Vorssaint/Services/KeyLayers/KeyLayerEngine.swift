@@ -79,6 +79,7 @@ struct KeyLayerEngine {
 
     mutating func handle(_ event: Event) -> [Decision] {
         let before = activeLayerIDs
+        let lockedBefore = locked
         var decisions: [Decision]
         switch event {
         case .triggerDown(let id, let flags, let timestamp):
@@ -94,7 +95,10 @@ struct KeyLayerEngine {
             decisions = [.pass]
         }
         let after = activeLayerIDs
-        if after != before { decisions.append(.activeLayersChanged(after)) }
+        // A double-tap lock turns a held layer into a locked one without it
+        // ever going off, so the active set alone would not report it, and
+        // the on-screen pill for locked layers would never appear.
+        if after != before || locked != lockedBefore { decisions.append(.activeLayersChanged(after)) }
         return decisions
     }
 
