@@ -780,7 +780,7 @@ Uninstalling the feature from Settings → Features keeps its settings, so a rei
    for key in keyLayersEnabled keyLayersConfiguration keyLayersExceptions keyLayersExceptionsWhileOpen keyLayersMappedEntries featureAvailable.keyboardLayers; do defaults delete com.vorssaint.utils.dev "$key" 2>/dev/null; done
    ```
 
-4. Launch the app. Keyboard Layers is uninstalled again. Installing it starts from the default: one Navigation layer on Caps Lock with the IJKL preset, built-in keyboard only, no exceptions.
+4. Launch the app. Keyboard Layers is uninstalled again. Installing it starts from the default: one Navigation layer on Caps Lock with the IJKL preset and every other key blank, built-in keyboard only, no exceptions.
 
    ```bash
    open -a "Vorssaint (Developer)"
@@ -812,34 +812,34 @@ Type every step from here on the MacBook keyboard. On the Q11, Caps Lock is the 
 - [x] 8. Two keys with the same output work: Caps + U and Caps + S both send Home; Caps + O and Caps + F both send End. Nothing types "o", and no Siri or search window opens (Globe-key shortcuts).
 - [x] 9. Hold Caps + J: it repeats as Left Arrow; pressing Shift mid-repeat starts selecting.
 - [x] 10. Hold Caps for 20 s or more, pressing J now and then: the layer never drops (no `keyState` polling).
-- [ ] 11. Hold Caps + J, let go of Caps first, then J. J keeps sending Left Arrow until it comes up (a key keeps the meaning it went down with, as in QMK), then stops cleanly. The next J types "j": no stuck arrow, no stuck layer.
+- [x] 11. Hold Caps + J, let go of Caps first, then J. J keeps sending Left Arrow until it comes up (a key keeps the meaning it went down with, as in QMK), then stops cleanly. The next J types "j": no stuck arrow, no stuck layer.
 
 ### Layer keys and modes
 
-- [ ] 12. Change the layer key to Right Option: it works the same way. Change it back afterwards.
-- [ ] 13. **While held; double-tap to lock**: a quick double-tap locks the layer and the pill appears; one tap unlocks.
-- [ ] 14. Tap, wait a second, tap again: the layer does **not** lock (HID timestamps are mach ticks).
-- [ ] 15. **Tap to toggle**: each tap turns the layer on or off, with the pill.
-- [ ] 16. **Tapped on its own** = Escape: a quick tap sends Escape and a hold doesn't; Shift + tap Caps still toggles real Caps Lock.
-- [ ] 17. Menu-bar icon → right-click → **Keyboard Layers** → the layer: it locks, with a tick and the pill. Click again to unlock.
-- [ ] 18. Set the mode back to **While held**.
+- [x] 12. Change the layer key to Right Option: it works the same way. Change it back afterwards.
+- [x] 13. **While held; double-tap to lock**: a quick double-tap locks the layer and the pill appears; one tap unlocks.
+- [x] 14. Tap, wait a second, tap again: the layer does **not** lock (HID timestamps are mach ticks).
+- [x] 15. **Tap to toggle**: each tap turns the layer on or off, with the pill.
+- [x] 16. **Tapped on its own** = Enter: a quick tap sends Enter and a hold doesn't; Shift + tap Caps still toggles real Caps Lock.
+- [x] 17. Menu-bar icon → right-click → **Keyboard Layers** → the layer: it locks, with a tick and the pill. Click again to unlock.
+- [x] 18. Set the mode back to **While held**.
 
 ### Editor
 
-- [ ] 19. Click a key: the popover records a pressed key or shortcut; the palette, modifiers, **Normal** and **Blank** all work.
-- [ ] 19a. Hover over keys: a label appears at once above each ("S → Home", "Q → Blank", "Caps Lock → Layer key"; below the key on the top row). In a key's popover, hovering a palette key names it under the grid.
-- [ ] 20. **Blank unset keys**, **Restore normal keys**, **Clear layer…** (it asks first) each do what they say.
-- [ ] 21. **Delete layer** is red and asks first, naming the layer.
-- [ ] 22. **Presets** adds a layer on the next free key; **Import…** of `Tests/Fixtures/KeychronQ11Keymap.json` layer 1 reproduces §10.
-- [ ] 22a. With the default layer on Caps Lock, the import sheet notes that Caps Lock is taken by "Navigation" and preselects Right Option; picking another key there is the key the imported layer gets.
-- [ ] 23. Add a second input source (for example Arabic) and switch to it with 🌐 or the Input menu: the drawing relabels and the layer still works. Switch back.
-- [ ] 24. Settings search for "layers" and "blank" finds the page.
+- [x] 19. Click a key: the popover records a pressed key or shortcut; the palette, modifiers, **Normal** and **Blank** all work.
+- [x] 19a. Hover over keys: a label appears at once above each ("S → Home", "Q → Blank", "Caps Lock → Layer key"; below the key on the top row). In a key's popover, hovering a palette key names it under the grid.
+- [x] 20. **Blank unset keys**, **Restore normal keys**, **Clear layer…** (it asks first) each do what they say.
+- [x] 21. **Delete layer** is red and asks first, naming the layer.
+- [x] 22. **Presets** adds a layer on the next free key; **Import…** of `Tests/Fixtures/KeychronQ11Keymap.json` layer 1 reproduces §10.
+- [x] 22a. With the default layer on Caps Lock, the import sheet notes that Caps Lock is taken by "Navigation" and preselects Right Option; picking another key there is the key the imported layer gets.
+- [x] 23. Add a second input source (for example Arabic) and switch to it with 🌐 or the Input menu: the drawing relabels and the layer still works. Switch back.
+- [x] 24. Settings search for "layers" and "blank" finds the page.
 
 ### Super Key
 
-- [ ] 25. Turn the Super Key on with Caps Lock while a layer uses Caps: the app stays responsive (no main-thread wait) and the layer shows the warning with **Use it for this layer** and **Use it for both**.
-- [ ] 26. **Use it for this layer**: the Super Key turns off and Caps + J works.
-- [ ] 27. **Use it for both**: the Super Key turns off, **Use the layer key as a Super key too** shows its modifiers, Caps + J is Left Arrow, and Caps + 4 (a blank key on an imported layer) fires the ⌃⌥⌘4 shortcut.
+- [x] 25. Turn the Super Key on with Caps Lock while a layer uses Caps: the app stays responsive (no main-thread wait) and the layer shows the warning with **Use it for this layer** and **Use it for both**.
+- [x] 26. **Use it for this layer**: the Super Key turns off and Caps + J works.
+- [x] 27. **Use it for both**: the Super Key turns off, **Use the layer key as a Super key too** shows its modifiers, Caps + J is Left Arrow, and Caps + 4 (a blank key on an imported layer) fires the ⌃⌥⌘4 shortcut.
 - [ ] 28. With an app paused by Exceptions, the Super Key warning still shows.
 
 ### Exceptions

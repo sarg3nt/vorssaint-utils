@@ -180,10 +180,12 @@ final class KeyLayersService: ObservableObject {
         SuperKeyService.shared.syncWithPreferences()
     }
 
-    /// The stored layers, or the default with its name in the app's language.
+    /// The stored layers, or the default with its name in the app's language
+    /// and the rest of this Mac's keyboard blank.
     static func storedConfiguration(_ defaults: UserDefaults = .standard) -> KeyLayerConfiguration {
         KeyLayerStorage.load(from: defaults,
-                             defaultName: FeatureStrings.keyLayers(L10n.shared.language).defaultLayerName)
+                             defaultName: FeatureStrings.keyLayers(L10n.shared.language).defaultLayerName,
+                             keyboardKeys: KeyboardLayoutGeometry.allKeyCodes)
     }
 
     private static func superKeyCode(_ defaults: UserDefaults) -> UInt16 {

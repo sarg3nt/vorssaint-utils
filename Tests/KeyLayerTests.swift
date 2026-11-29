@@ -5,6 +5,7 @@ import Carbon.HIToolbox
 import Foundation
 
 private func key(_ code: Int) -> UInt16 { UInt16(code) }
+private let ansiKeys = KeyboardLayoutGeometry.macBook(.ansi).map(\.keyCode)
 
 // MARK: - Model
 
@@ -47,15 +48,22 @@ enum KeyLayerModelTests {
         suite.expect(KeyLayerStorage.decode("") == nil, "empty stored value decodes to nil")
         let defaults = UserDefaults(suiteName: "com.vorssaint.tests.keyLayers")!
         defaults.removeObject(forKey: DefaultsKey.keyLayersConfiguration)
-        suite.expect(KeyLayerStorage.load(from: defaults, defaultName: "Navigation") == KeyLayerConfiguration.makeDefault(name: "Navigation"),
+        suite.expect(KeyLayerStorage.load(from: defaults, defaultName: "Navigation", keyboardKeys: ansiKeys) == KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys),
                      "nothing stored loads the default configuration")
-        let first = KeyLayerConfiguration.makeDefault(name: "Navigation")
+        let first = KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys)
         suite.expect(first.layers.count == 1 && first.layers[0].trigger?.keyCode == KeyLayerKeys.capsLock
                          && first.layers[0].trigger?.scope == .builtIn && first.layers[0].mode == .hold
                          && first.layers[0].tapAction == nil
-                         && first.layers[0].mappings == KeyLayerPreset.navigationIJKL.layerMappings,
+                         && KeyLayerPreset.navigationIJKL.layerMappings.allSatisfy { first.layers[0].mappings.contains($0) },
                      "default is one hold layer on the built-in caps lock with the IJKL navigation keys")
-        suite.expect(KeyLayerConfiguration.makeDefault(name: "Navigation") == KeyLayerConfiguration.makeDefault(name: "Navigation"),
+        let presetKeys = Set(KeyLayerPreset.navigationIJKL.layerMappings.map(\.physicalKeyCode))
+        let unassigned = ansiKeys.filter {
+            KeyLayerKeys.canBeMapped($0) && $0 != KeyLayerKeys.capsLock && !presetKeys.contains($0)
+        }
+        suite.expect(!unassigned.isEmpty && unassigned.allSatisfy { first.layers[0].mapping(for: $0)?.output == .blocked }
+                         && first.layers[0].mapping(for: KeyLayerKeys.capsLock) == nil,
+                     "default blanks every other key on the keyboard, but not its own layer key")
+        suite.expect(KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys) == KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys),
                      "the default configuration is stable across launches")
     }
 
@@ -464,7 +472,7 @@ enum KeyLayerSupportTests {
     }
 
     private static func mapping(_ suite: TestSuite) {
-        var two = KeyLayerConfiguration.makeDefault(name: "Navigation")
+        var two = KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys)
         two.layers.append(KeyLayer(name: "Num", trigger: LayerTrigger(keyCode: key(kVK_RightOption), scope: .all)))
         let requests = KeyLayerHIDMappingSupport.requests(for: two, widenScopes: false)
         suite.expect(requests.map(\.source) == [0x700000039, 0x7000000E6] && requests.map(\.scope) == [.builtIn, .all],
@@ -538,7 +546,7 @@ enum KeyLayerSupportTests {
     }
 
     private static func presets(_ suite: TestSuite) {
-        let base = KeyLayerConfiguration.makeDefault(name: "Navigation")
+        let base = KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys)
         let added = KeyLayerPreset.navigationIJKL.applying(to: base, name: "Nav")
         suite.expect(added.layers.count == 2 && added.layers[0] == base.layers[0],
                      "applying a preset adds a layer and never edits existing ones")
@@ -715,7 +723,7 @@ enum KeyLayerEdgeCaseTests {
         suite.expect(pair.allowedScopes(for: builtIn.id) == [.builtIn],
                      "a scope that would overlap another layer on the same key isn't offered")
         suite.expect(!pair.triggerChoices(for: builtIn.id, candidates: KeyLayerKeys.layerKeyChoices).isEmpty
-                         && !pair.triggerChoices(for: KeyLayerConfiguration.makeDefault(name: "Navigation").layers[0].id,
+                         && !pair.triggerChoices(for: KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys).layers[0].id,
                                                  candidates: [KeyLayerKeys.capsLock]).contains(KeyLayerKeys.capsLock),
                      "a layer key held on overlapping keyboards isn't offered to another layer")
         var mapped = builtIn
@@ -726,14 +734,14 @@ enum KeyLayerEdgeCaseTests {
         let combined = pair.combiningSuperKey(keyCode: KeyLayerKeys.capsLock, modifiers: [.control, .command])
         suite.expect(combined.layers.allSatisfy { $0.unsetKeyModifiers == [.control, .command] },
                      "combining gives every layer on the Super key's key its modifiers")
-        let appended = KeyLayerConfiguration.makeDefault(name: "Navigation").appending(KeyLayer(name: "New", trigger: nil))
+        let appended = KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys).appending(KeyLayer(name: "New", trigger: nil))
         suite.expect(appended.layers.last?.trigger?.keyCode == key(kVK_RightOption) && appended.layers.last?.colorIndex == 1,
                      "an appended layer takes the next free key and colour")
-        let chosen = KeyLayerConfiguration.makeDefault(name: "Navigation").appending(
+        let chosen = KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys).appending(
             KeyLayer(name: "Imported", trigger: LayerTrigger(keyCode: key(kVK_RightCommand), scope: .builtIn)))
         suite.expect(chosen.layers.last?.trigger?.keyCode == key(kVK_RightCommand),
                      "an appended layer keeps a layer key chosen for it")
-        suite.expect(KeyLayerConfiguration.makeDefault(name: "Navigazione").layers[0].name == "Navigazione",
+        suite.expect(KeyLayerConfiguration.makeDefault(name: "Navigazione", keyboardKeys: ansiKeys).layers[0].name == "Navigazione",
                      "the default layer takes the localized name it is given")
         suite.expect(KeyLayerAppPause.updatingWhileOpen(["gone", "b"], exceptions: ["a", "b"], app: "a", open: true)
                          == ["a", "b"]
@@ -769,7 +777,7 @@ enum KeyLayerEdgeCaseTests {
         let defaults = UserDefaults(suiteName: "com.vorssaint.tests.keyLayers")!
         let configuration = KeyLayerConfiguration(layers: [KeyLayerModelTests.sampleLayer()])
         KeyLayerStorage.save(configuration, to: defaults)
-        suite.expect(KeyLayerStorage.load(from: defaults, defaultName: "Navigation") == configuration, "save then load returns the same configuration")
+        suite.expect(KeyLayerStorage.load(from: defaults, defaultName: "Navigation", keyboardKeys: ansiKeys) == configuration, "save then load returns the same configuration")
         defaults.removeObject(forKey: DefaultsKey.keyLayersConfiguration)
     }
 
@@ -848,7 +856,7 @@ enum KeyLayerEdgeCaseTests {
     }
 
     private static func plan(_ suite: TestSuite) {
-        let stored = KeyLayerConfiguration.makeDefault(name: "Navigation")
+        let stored = KeyLayerConfiguration.makeDefault(name: "Navigation", keyboardKeys: ansiKeys)
         let superKeyOn = KeyLayerSyncPlan.make(stored: stored, superKeyOn: true, superKeyCode: KeyLayerKeys.capsLock,
                                                superKeyMappingMayExist: true)
         suite.expect(superKeyOn.superKeyConflicts == [KeyLayerKeys.capsLock]
@@ -899,7 +907,7 @@ enum KeyLayerEdgeCaseTests {
                              && text.keyName(key(kVK_RightOption), capsLock: "").contains(text.keyOption)
                              && text.keyName(key(kVK_ANSI_J), capsLock: "", typed: { _ in "Ж" }) == "Ж",
                          "\(language): key names come from the language")
-            let layers = KeyLayerConfiguration.makeDefault(name: text.defaultLayerName)
+            let layers = KeyLayerConfiguration.makeDefault(name: text.defaultLayerName, keyboardKeys: ansiKeys)
                 .appending(KeyLayer(name: "", trigger: nil)).layers
             suite.expect(text.name(of: layers[0], in: layers) == text.defaultLayerName
                              && text.name(of: layers[1], in: layers) == String(format: text.newLayerNameFormat, 2),

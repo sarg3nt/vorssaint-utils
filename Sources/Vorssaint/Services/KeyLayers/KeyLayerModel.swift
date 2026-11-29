@@ -128,15 +128,18 @@ struct KeyLayerConfiguration: Equatable {
 
     /// One navigation layer on the built-in keyboard's Caps Lock, held to use,
     /// with no tap action, so the feature does something the moment it is
-    /// turned on. `name` is the localized "Navigation"; once stored it is the
-    /// layer's own name, like any other.
+    /// turned on. Every other key on the drawn keyboard (`keyboardKeys`) is
+    /// blank, so stray presses on the layer do nothing, as on a firmware
+    /// navigation layer. `name` is the localized "Navigation"; once stored it
+    /// is the layer's own name, like any other.
     static let defaultLayerID = UUID(uuidString: "6C415952-0000-4000-8000-000000000001")!
 
-    static func makeDefault(name: String) -> KeyLayerConfiguration {
+    static func makeDefault(name: String, keyboardKeys: [UInt16]) -> KeyLayerConfiguration {
         KeyLayerConfiguration(layers: [
             KeyLayer(id: defaultLayerID, name: name, colorIndex: 0,
                      trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .builtIn),
-                     mappings: KeyLayerPreset.navigationIJKL.layerMappings),
+                     mappings: KeyLayerPreset.navigationIJKL.layerMappings)
+                .blankingUnsetKeys(allKeyCodes: keyboardKeys),
         ])
     }
 
@@ -332,11 +335,12 @@ enum KeyLayerStorage {
         ))
     }
 
-    /// - Parameter defaultName: the default layer's name, used when nothing
-    ///   is stored yet.
-    static func load(from defaults: UserDefaults, defaultName: String) -> KeyLayerConfiguration {
+    /// - Parameters:
+    ///   - defaultName: the default layer's name, used when nothing is stored yet.
+    ///   - keyboardKeys: the drawn keyboard's keys, which the default blanks.
+    static func load(from defaults: UserDefaults, defaultName: String, keyboardKeys: [UInt16]) -> KeyLayerConfiguration {
         decode(defaults.string(forKey: DefaultsKey.keyLayersConfiguration))
-            ?? KeyLayerConfiguration.makeDefault(name: defaultName)
+            ?? KeyLayerConfiguration.makeDefault(name: defaultName, keyboardKeys: keyboardKeys)
     }
 
     static func save(_ configuration: KeyLayerConfiguration, to defaults: UserDefaults) {
