@@ -682,3 +682,80 @@ Decoded from `Tests/Fixtures/KeychronQ11Keymap.json` against layer 0 (the macOS 
 | Modifiers, Space, nav cluster    | Normal (`KC_TRNS`)      |
 | Every other key                  | Blank (`KC_NO`)         |
 | Two RGB keys                     | RGB toggle (skipped)    |
+
+## 11. Hardware regression checklist
+
+Run top to bottom on a MacBook with an external QMK keyboard (Keychron Q11) attached. Each item names the bug it guards against, where one was found. Start by building and installing the Developer app:
+
+```bash
+killall VorssaintDeveloper
+cd ~/src/vorssaint-utils && ./build.sh --dev --install
+```
+
+Use this command to read the keyboard mapping table:
+
+```bash
+hidutil property --matching '{"DeviceUsagePage":1,"DeviceUsage":6}' --get UserKeyMapping
+```
+
+### Setup and the mapping table
+
+- [ ] 1. Install Keyboard Layers from Settings → Features, turn on **Enable keyboard layers** and grant Accessibility.
+- [ ] 2. With the default Caps Lock layer on **Built-in keyboard**, the table holds one Caps Lock → F20 entry (`30064771129` → `30064771183`), on the internal keyboard only.
+- [ ] 3. Quit the app: every table is empty.
+- [ ] 4. Relaunch, then run `killall -9 VorssaintDeveloper`: every table, including the Q11's second (mouse-usage) service, comes back empty (crash guard).
+- [ ] 5. Plug in or replug a USB receiver or dongle while layers run, then turn the Super Key on and off: no "different key mappings" warning (a never-set `(null)` table must not block writes).
+
+### Typing on the layer
+
+- [ ] 6. Caps + J / L / I / K send Left / Right / Up / Down.
+- [ ] 7. Shift + Caps + J selects leftwards; Caps + ⌘ + J jumps to the line start (posted events, not in-place rewrites).
+- [ ] 8. Two keys with the same output work: Caps + U and Caps + S both send Home; Caps + O and Caps + F both send End. Nothing types "o", and no Siri or search window opens (Globe-key shortcuts).
+- [ ] 9. Hold Caps + J: it repeats as Left Arrow; pressing Shift mid-repeat starts selecting.
+- [ ] 10. Hold Caps for 20 s or more, pressing J now and then: the layer never drops (no `keyState` polling).
+- [ ] 11. Let go of Caps before J: no stuck arrow, no stuck layer.
+
+### Layer keys and modes
+
+- [ ] 12. Change the layer key to Right Option: it works the same way. Change it back afterwards.
+- [ ] 13. **While held; double-tap to lock**: a quick double-tap locks the layer and the pill appears; one tap unlocks.
+- [ ] 14. Tap, wait a second, tap again: the layer does **not** lock (HID timestamps are mach ticks).
+- [ ] 15. **Tap to toggle**: each tap turns the layer on or off, with the pill.
+- [ ] 16. **Tapped on its own** = Escape: a quick tap sends Escape and a hold doesn't; Shift + tap Caps still toggles real Caps Lock.
+- [ ] 17. Menu-bar icon → right-click → **Keyboard Layers** → the layer: it locks, with a tick and the pill. Click again to unlock.
+- [ ] 18. Set the mode back to **While held**.
+
+### Editor
+
+- [ ] 19. Click a key: the popover records a pressed key or shortcut; the palette, modifiers, **Normal** and **Blank** all work.
+- [ ] 20. **Blank unset keys**, **Restore normal keys**, **Clear layer…** (it asks first) each do what they say.
+- [ ] 21. **Delete layer** is red and asks first, naming the layer.
+- [ ] 22. **Presets** adds a layer on the next free key; **Import…** of `Tests/Fixtures/KeychronQ11Keymap.json` layer 1 reproduces §10.
+- [ ] 23. Add a second input source (for example Arabic) and switch to it with 🌐 or the Input menu: the drawing relabels and the layer still works. Switch back.
+- [ ] 24. Settings search for "layers" and "blank" finds the page.
+
+### Super Key
+
+- [ ] 25. Turn the Super Key on with Caps Lock while a layer uses Caps: the app stays responsive (no main-thread wait) and the layer shows the warning with **Use it for this layer** and **Use it for both**.
+- [ ] 26. **Use it for this layer**: the Super Key turns off and Caps + J works.
+- [ ] 27. **Use it for both**: the Super Key turns off, **Use the layer key as a Super Key too** shows its modifiers, Caps + J is Left Arrow, and Caps + 4 (a blank key on an imported layer) fires the ⌃⌥⌘4 shortcut.
+- [ ] 28. With an app paused by Exceptions, the Super Key warning still shows.
+
+### Exceptions
+
+- [ ] 29. TextEdit on **While in front**: with TextEdit in front, Caps + J types "j" and the page says "…in front"; another app in front restores the layer.
+- [ ] 30. BetterDisplay (a menu-bar app) on **While open**: the choice sticks; while it runs, layers pause everywhere; quit it and layers return within a second; relaunch it and they pause again.
+- [ ] 31. Hovering over a row's menu shows the tooltip for the selected choice.
+
+### Other keyboards, Secure Input, system events
+
+- [ ] 32. Layer key on Right Control, **All keyboards**: Q11 Right Control + J is Left Arrow and + 4 fires ⌃⌥⌘4 (the Q11's full-rollover interface has mouse usage). Set the layer back to **Built-in keyboard** afterwards.
+- [ ] 33. Q11 plugged in with the layer on **Built-in keyboard**: the Q11's own Caps (`MO(1)`) and firmware layer behave exactly as without Vorssaint.
+- [ ] 34. Secure Input from a background process shows "Layers pause while … has Secure Input on" within about 2 s, and Caps + J types "j":
+
+   ```bash
+   printf 'import Carbon\n_ = EnableSecureEventInput()\nprint("Secure Input on for 30 s")\nsleep(30)\n' > /tmp/secure-input.swift && swift /tmp/secure-input.swift
+   ```
+
+- [ ] 35. Sleep for a minute with layers on, then wake: Caps + J works straight away.
+- [ ] 36. Turn Cleaning Mode on and off: Caps + J works afterwards.
