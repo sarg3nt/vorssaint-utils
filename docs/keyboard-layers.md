@@ -41,7 +41,7 @@ Each layer has its own settings:
 - **Turns on.** Choose **While held** (the default), **While held; double-tap to lock**, or **Tap to toggle**.
 - **Keyboards.** Choose **Built-in keyboard** (the default), **All keyboards** or **External keyboards**. Keep a keyboard whose firmware already has layers out of scope, so its layers are not applied twice.
 - **Tapped on its own.** What a quick tap of the layer key sends: nothing (the default), Escape, Return, Tab, Delete or Space. With Caps Lock as the layer key, Shift + Caps Lock still turns real Caps Lock on and off.
-- **Other keys add.** Modifiers added to every key the layer leaves normal while the layer is on. Turn on ⌃⌥⇧⌘ and the layer key doubles as a "Hyper" key: J is still Left Arrow, but T becomes ⌃⌥⇧⌘T.
+- **Use the layer key as a Super Key too.** Pick modifiers, drawn the same way as on the Super Key page. While the layer is on, every key it doesn't assign (normal and blank keys) also sends them. With ⌃⌥⌘ picked, J is still Left Arrow but Caps Lock + 4 sends ⌃⌥⌘4. Pick none to turn this off.
 
 ## Exceptions
 
@@ -59,7 +59,7 @@ While layers are paused, Caps Lock and the other layer keys are their normal sel
 The Super Key and a layer both default to Caps Lock. If the Super Key is on and uses a layer's key, the Super Key keeps it and the layer's settings show two buttons:
 
 - **Use it for this layer** turns the Super Key off and gives the key to the layer.
-- **Use it for both** does the same, then sets the layer's **Other keys add** to the Super Key's modifiers. Keys on the layer send their layer output, and every other key gets the Super Key's modifiers.
+- **Use it for both** does the same, then picks the Super Key's modifiers under **Use the layer key as a Super Key too**. Keys you assigned send their layer output, and every other key gets the Super Key's modifiers.
 
 ## Locked layers
 

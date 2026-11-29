@@ -352,28 +352,70 @@ struct KeyLayersSettings: View {
         .font(.caption)
     }
 
-    /// Modifiers added to every key the layer leaves normal: the layer key
-    /// doubling as a Super Key.
+    /// Modifiers added to the keys a layer doesn't assign: the layer key also
+    /// working as a Super Key. Drawn like the Super Key page's own diagram, so
+    /// the two read as the same idea.
     @ViewBuilder
     private func unsetModifiersRow(_ layer: Binding<KeyLayer>) -> some View {
-        LabeledContent(text.unsetModifiersLabel) {
-            HStack(spacing: 4) {
-                ForEach([(GlobalShortcutModifiers.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")],
-                        id: \.1) { modifier, symbol in
-                    Toggle(symbol, isOn: Binding(
-                        get: { layer.wrappedValue.unsetKeyModifiers.contains(modifier) },
-                        set: { on in
-                            if on { layer.wrappedValue.unsetKeyModifiers.insert(modifier) }
-                            else { layer.wrappedValue.unsetKeyModifiers.remove(modifier) }
-                        }
-                    ))
-                    .toggleStyle(.button)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(text.unsetModifiersLabel)
+            HStack(spacing: 10) {
+                VStack(spacing: 3) {
+                    layerKeyCap(layer.wrappedValue.trigger?.keyCode)
+                    Text(FeatureStrings.superKey(l10n.language).holdHint)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
                 }
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .padding(.bottom, 14)
+                HStack(spacing: 5) {
+                    ForEach([(GlobalShortcutModifiers.shift, "⇧"), (.control, "⌃"), (.option, "⌥"), (.command, "⌘")],
+                            id: \.1) { modifier, symbol in
+                        modifierKeyCap(symbol, selected: layer.wrappedValue.unsetKeyModifiers.contains(modifier)) {
+                            if layer.wrappedValue.unsetKeyModifiers.contains(modifier) {
+                                layer.wrappedValue.unsetKeyModifiers.remove(modifier)
+                            } else {
+                                layer.wrappedValue.unsetKeyModifiers.insert(modifier)
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, 14)
             }
-        }
-        if !layer.wrappedValue.unsetKeyModifiers.isEmpty {
+            .frame(maxWidth: .infinity, alignment: .center)
             Text(text.unsetModifiersCaption).font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private func layerKeyCap(_ keyCode: UInt16?) -> some View {
+        HStack(spacing: 4) {
+            if keyCode == KeyLayerKeys.capsLock {
+                Image(systemName: "capslock").font(.system(size: 11, weight: .semibold))
+            }
+            Text(keyCode.flatMap { KeyLayerKeys.names[$0]?.name } ?? text.noLayerKey)
+                .font(.system(size: 12, weight: .medium))
+        }
+        .padding(.horizontal, 8)
+        .frame(minWidth: 84, minHeight: 30)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+    }
+
+    private func modifierKeyCap(_ symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(symbol)
+                .font(.system(size: 12, weight: .medium))
+                .frame(minWidth: 30, minHeight: 30)
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.1)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private static let tapActionKeys: [UInt16] = [

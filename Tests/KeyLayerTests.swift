@@ -208,6 +208,8 @@ enum KeyLayerEngineTests {
                      "unset key gains unsetKeyModifiers when set")
         suite.expect(down(&hyper, j) == .rewrite(keyCode: left, flags: []),
                      "mapped keys ignore unsetKeyModifiers")
+        suite.expect(down(&hyper, q) == .rewrite(keyCode: q, flags: [.control, .option]),
+                     "a blank key on a layer with unsetKeyModifiers sends them too")
     }
 
     private static func releaseOrder(_ suite: TestSuite) {

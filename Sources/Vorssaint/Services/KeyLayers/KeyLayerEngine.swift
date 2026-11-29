@@ -197,6 +197,11 @@ struct KeyLayerEngine {
         for layer in stack {
             guard let mapping = layer.mapping(for: keyCode, modifiers: flags) else { continue }
             switch mapping.output {
+            case .blocked where !layer.unsetKeyModifiers.isEmpty:
+                // A blank key has nothing of its own to send, so on a layer
+                // that doubles as a Super Key it sends the modifiers too.
+                let added = layer.unsetKeyModifiers
+                return Pressed(decision: .rewrite(keyCode: keyCode, flags: flags.union(added)), addedModifiers: added)
             case .blocked:
                 return Pressed(decision: .swallow, addedModifiers: nil)
             case .key(let output, let modifiers, let exact):

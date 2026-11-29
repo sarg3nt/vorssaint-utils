@@ -533,6 +533,9 @@ final class KeyLayersService: ObservableObject {
         let keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
         let flags = GlobalShortcutModifiers(cgFlags: event.flags)
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        // Hardware events at the HID stage are stamped in machine ticks, not
+        // nanoseconds (#1689); raw, a 200 ms tap window was about 8 seconds.
+        let timestamp = EventTimestamp.nanoseconds(of: event)
 
         typealias Outcome = (decisions: [KeyLayerEngine.Decision], report: Bool, trigger: UUID?)
         let result = stateLock.withLock { () -> Outcome? in
@@ -541,10 +544,10 @@ final class KeyLayersService: ObservableObject {
                 switch type {
                 case .keyDown:
                     if isRepeat { return ([.swallow], false, layerID) }
-                    return (engine.handle(.triggerDown(layerID: layerID, flags: flags, timestamp: event.timestamp)),
+                    return (engine.handle(.triggerDown(layerID: layerID, flags: flags, timestamp: timestamp)),
                             false, layerID)
                 case .keyUp:
-                    return (engine.handle(.triggerUp(layerID: layerID, timestamp: event.timestamp)), false, layerID)
+                    return (engine.handle(.triggerUp(layerID: layerID, timestamp: timestamp)), false, layerID)
                 default:
                     return ([.pass], false, layerID)
                 }
