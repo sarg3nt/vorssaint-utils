@@ -1242,7 +1242,7 @@ enum Defaults {
     static let keyboardDebounceWindowStep = 1
     static let defaultMouseClickDebounceWindowMs = 25
     /// Empty means "not configured yet": the service and editor then start from
-    /// `KeyLayerConfiguration.makeDefault()`.
+    /// `KeyLayerConfiguration.makeDefault(name:)`.
     static let defaultKeyLayersConfiguration = ""
     static let allowedMouseClickDebounceWindowRange = 5...100
     static let allowedMenuBarPresets = ["dense"]

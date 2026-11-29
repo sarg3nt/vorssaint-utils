@@ -108,7 +108,7 @@ final class KeyLayersService: ObservableObject {
             return
         }
         let plan = KeyLayerSyncPlan.make(
-            stored: KeyLayerStorage.load(from: defaults),
+            stored: Self.storedConfiguration(defaults),
             superKeyOn: AppFeature.superKey.isAvailable && defaults.bool(forKey: DefaultsKey.superKeyEnabled),
             superKeyCode: Self.superKeyCode(defaults),
             superKeyMappingMayExist: defaults.bool(forKey: DefaultsKey.superKeyMappingApplied)
@@ -171,13 +171,19 @@ final class KeyLayersService: ObservableObject {
         let defaults = UserDefaults.standard
         if combine {
             let modifiers = SuperKeySupport.modifiers(from: defaults.string(forKey: DefaultsKey.superKeyModifiers))
-            KeyLayerStorage.save(KeyLayerStorage.load(from: defaults)
+            KeyLayerStorage.save(Self.storedConfiguration(defaults)
                                     .combiningSuperKey(keyCode: Self.superKeyCode(defaults), modifiers: modifiers),
                                  to: defaults)
         }
         defaults.set(false, forKey: DefaultsKey.superKeyEnabled)
         // The Super Key's sync clears its mapping and then resyncs layers.
         SuperKeyService.shared.syncWithPreferences()
+    }
+
+    /// The stored layers, or the default with its name in the app's language.
+    static func storedConfiguration(_ defaults: UserDefaults = .standard) -> KeyLayerConfiguration {
+        KeyLayerStorage.load(from: defaults,
+                             defaultName: FeatureStrings.keyLayers(L10n.shared.language).defaultLayerName)
     }
 
     private static func superKeyCode(_ defaults: UserDefaults) -> UInt16 {

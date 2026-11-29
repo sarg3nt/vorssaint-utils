@@ -16,7 +16,7 @@ struct KeyLayersSettings: View {
     @ObservedObject private var secureInput = SecureInputMonitor.shared
     @AppStorage(DefaultsKey.keyLayersEnabled) private var enabled = false
 
-    @State private var configuration = KeyLayerStorage.load(from: .standard)
+    @State private var configuration = KeyLayersService.storedConfiguration()
     @State private var selectedLayerID: UUID?
     @State private var editingKey: UInt16?
     @State private var confirmingClear = false
@@ -82,7 +82,7 @@ struct KeyLayersSettings: View {
         .onAppear {
             // The page can outlive a change made elsewhere (the Super key's
             // hand-over), so it always starts from what is stored.
-            configuration = KeyLayerStorage.load(from: .standard)
+            configuration = KeyLayersService.storedConfiguration()
             if selectedLayerID == nil { selectedLayerID = configuration.layers.first?.id }
             service.publishesPressedKeys = true
         }
@@ -378,7 +378,7 @@ struct KeyLayersSettings: View {
                 Button(text.takeOverButton) { service.takeKeyFromSuperKey(combine: false) }
                 Button(text.combineButton) {
                     service.takeKeyFromSuperKey(combine: true)
-                    configuration = KeyLayerStorage.load(from: .standard)
+                    configuration = KeyLayersService.storedConfiguration()
                 }
             }
             .controlSize(.small)

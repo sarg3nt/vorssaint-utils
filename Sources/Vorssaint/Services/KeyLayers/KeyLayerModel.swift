@@ -128,12 +128,13 @@ struct KeyLayerConfiguration: Equatable {
 
     /// One navigation layer on the built-in keyboard's Caps Lock, held to use,
     /// with no tap action, so the feature does something the moment it is
-    /// turned on. Stored unnamed: the page shows a localized name.
+    /// turned on. `name` is the localized "Navigation"; once stored it is the
+    /// layer's own name, like any other.
     static let defaultLayerID = UUID(uuidString: "6C415952-0000-4000-8000-000000000001")!
 
-    static func makeDefault() -> KeyLayerConfiguration {
+    static func makeDefault(name: String) -> KeyLayerConfiguration {
         KeyLayerConfiguration(layers: [
-            KeyLayer(id: defaultLayerID, name: "", colorIndex: 0,
+            KeyLayer(id: defaultLayerID, name: name, colorIndex: 0,
                      trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .builtIn),
                      mappings: KeyLayerPreset.navigationIJKL.layerMappings),
         ])
@@ -331,9 +332,11 @@ enum KeyLayerStorage {
         ))
     }
 
-    static func load(from defaults: UserDefaults) -> KeyLayerConfiguration {
+    /// - Parameter defaultName: the default layer's name, used when nothing
+    ///   is stored yet.
+    static func load(from defaults: UserDefaults, defaultName: String) -> KeyLayerConfiguration {
         decode(defaults.string(forKey: DefaultsKey.keyLayersConfiguration))
-            ?? KeyLayerConfiguration.makeDefault()
+            ?? KeyLayerConfiguration.makeDefault(name: defaultName)
     }
 
     static func save(_ configuration: KeyLayerConfiguration, to defaults: UserDefaults) {

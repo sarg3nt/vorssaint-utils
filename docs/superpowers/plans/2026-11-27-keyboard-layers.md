@@ -685,7 +685,7 @@ Three read-only audits (dead code, test coverage, conventions and translations),
   - The troubleshooting debug logs.
   - The unused `MouseExceptionsList` option, and the unreachable exception strings.
 - **Localization:**
-  - Key names, modifier names and the default layer name are now localized.
+  - Key names, modifier names and the default layer name are now localized. The default layer's name is created in the app's language and stored as its real name.
   - "Super key" casing matches the Super key page, and the page title is sentence case.
   - Captions were corrected, em-dashes removed, the two caption sentences no longer joined with a space, and conflict lists joined with `ListFormatter`.
 - **Shared code:** `KeyCapLabel` and `ModifierKeyCapButton` are now used by both the Super key and layers pages. `HIDMappingTableLock` moved to `Services/`.
