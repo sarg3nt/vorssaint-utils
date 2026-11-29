@@ -19,6 +19,8 @@ struct KeyCapLabel: View {
             Text(title)
                 .font(.system(size: 12, weight: .medium))
         }
+        // Room either side, so a long localized key name never touches the cap.
+        .padding(.horizontal, wide ? 8 : 0)
         .frame(minWidth: wide ? 84 : 30, minHeight: 30)
         .background(
             RoundedRectangle(cornerRadius: 7, style: .continuous)

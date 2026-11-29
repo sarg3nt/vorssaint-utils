@@ -889,8 +889,10 @@ enum KeyLayerEdgeCaseTests {
                              && text.keyName(key(kVK_RightOption), capsLock: "").contains(text.keyOption)
                              && text.keyName(key(kVK_ANSI_J), capsLock: "", typed: { _ in "Ж" }) == "Ж",
                          "\(language): key names come from the language")
-            suite.expect(text.name(of: KeyLayerConfiguration.makeDefault().layers[0]) == text.defaultLayerName,
-                         "\(language): the default layer shows the localized name")
+            let defaults = KeyLayerConfiguration.makeDefault().appending(KeyLayer(name: "", trigger: nil)).layers
+            suite.expect(text.name(of: defaults[0], in: defaults) == text.defaultLayerName
+                             && text.name(of: defaults[1], in: defaults) == String(format: text.newLayerNameFormat, 2),
+                         "\(language): the default layer shows the localized name; another unnamed layer its number")
         }
         suite.expect(KeyLayerKeys.legendTable { $0 == key(kVK_ANSI_J) ? "ж" : ($0 == key(kVK_ANSI_K) ? " " : nil) }
                          == [key(kVK_ANSI_J): "Ж"],

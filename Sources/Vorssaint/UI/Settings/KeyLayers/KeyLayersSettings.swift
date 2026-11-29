@@ -226,7 +226,7 @@ struct KeyLayersSettings: View {
                 } label: {
                     HStack(spacing: 5) {
                         Circle().fill(Self.color(layer.colorIndex)).frame(width: 8, height: 8)
-                        Text(text.name(of: layer)).lineLimit(1)
+                        Text(text.name(of: layer, in: configuration.layers)).lineLimit(1)
                         if service.activeLayerIDs.contains(layer.id) {
                             Image(systemName: "bolt.fill").font(.caption2)
                         }
@@ -344,7 +344,7 @@ struct KeyLayersSettings: View {
                     }
                     Button(text.cancel, role: .cancel) {}
                 } message: {
-                    Text(String(format: text.deleteConfirmMessageFormat, text.name(of: layer.wrappedValue)))
+                    Text(String(format: text.deleteConfirmMessageFormat, text.name(of: layer.wrappedValue, in: configuration.layers)))
                 }
         }
     }

@@ -1686,7 +1686,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
                 let submenu = NSMenu()
                 let locked = KeyLayersService.shared.lockedLayerIDs
                 for layer in layers {
-                    let item = NSMenuItem(title: text.name(of: layer), action: #selector(menuToggleKeyLayer(_:)),
+                    let item = NSMenuItem(title: text.name(of: layer, in: KeyLayersService.shared.runningConfiguration?.layers ?? layers), action: #selector(menuToggleKeyLayer(_:)),
                                           keyEquivalent: "")
                     item.target = self
                     item.representedObject = layer.id

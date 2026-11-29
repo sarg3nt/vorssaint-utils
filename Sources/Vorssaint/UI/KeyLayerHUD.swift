@@ -25,7 +25,9 @@ final class KeyLayerHUD {
             return
         }
         let text = FeatureStrings.keyLayers(L10n.shared.language)
-        let host = NSHostingView(rootView: KeyLayerHUDView(names: layers.map { (text.name(of: $0), $0.colorIndex) }))
+        let host = NSHostingView(rootView: KeyLayerHUDView(names: layers.map {
+            (text.name(of: $0, in: service.runningConfiguration?.layers ?? []), $0.colorIndex)
+        }))
         let size = host.fittingSize
         let panel = self.panel ?? makePanel()
         self.panel = panel

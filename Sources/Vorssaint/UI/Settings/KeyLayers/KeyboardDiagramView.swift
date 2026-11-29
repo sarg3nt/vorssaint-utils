@@ -174,7 +174,10 @@ struct KeyAssignmentPopover: View {
             if let current {
                 HStack {
                     Text(text.assignModifiers).font(.caption).foregroundStyle(.secondary)
-                    ForEach(KeyLayerKeys.modifierChoices, id: \.symbol) { modifier, symbol in
+                    // In legend order (⌃⌥⇧⌘), so the toggles read like the
+                    // output they build.
+                    ForEach([(GlobalShortcutModifiers.control, "⌃"), (.option, "⌥"), (.shift, "⇧"),
+                             (.command, "⌘")], id: \.1) { modifier, symbol in
                         Toggle(symbol, isOn: Binding(
                             get: { current.modifiers.contains(modifier) },
                             set: { on in

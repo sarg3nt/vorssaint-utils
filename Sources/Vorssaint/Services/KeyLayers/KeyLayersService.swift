@@ -66,6 +66,10 @@ final class KeyLayersService: ObservableObject {
     private(set) var runningConfiguration: KeyLayerConfiguration?
     private var plan: KeyLayerSyncPlan?
     private var appliedRequests: [KeyLayerHIDRequest]?
+    /// Requests written or being written; compared on sync so changing a
+    /// layer key and quickly back still sends a fresh request, which
+    /// invalidates the in-flight one.
+    private var pendingRequests: [KeyLayerHIDRequest]?
     private var mappingPendingTap = false
     private var wakeObserver: NSObjectProtocol?
     private var keyboardRetry: DispatchWorkItem?
@@ -136,7 +140,7 @@ final class KeyLayersService: ObservableObject {
             runningConfiguration = plan.configuration
         }
         startTap()
-        if plan.requests != appliedRequests || !status.isSettled {
+        if plan.requests != (pendingRequests ?? appliedRequests) || !status.isSettled {
             requestMapping()
         } else {
             status = plan.settledStatus
@@ -199,6 +203,7 @@ final class KeyLayersService: ObservableObject {
         runningConfiguration = nil
         plan = nil
         appliedRequests = nil
+        pendingRequests = nil
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
             self.wakeObserver = nil
@@ -289,6 +294,7 @@ final class KeyLayersService: ObservableObject {
         }
         mappingPendingTap = false
         guard let requests = plan?.requests else { return }
+        pendingRequests = requests
         let generation = lifecycleLock.withLock { () -> UInt in
             mappingGeneration &+= 1
             return mappingGeneration
@@ -322,6 +328,7 @@ final class KeyLayersService: ObservableObject {
                                generation: UInt) {
         guard lifecycleLock.withLock({ generation == mappingGeneration }), let plan, let runningConfiguration
         else { return }
+        pendingRequests = nil
         // A failed write clears our entries; any its clear could not take out
         // keep working as layer keys.
         var leftover: [UInt16: UUID] = [:]

@@ -14,10 +14,14 @@ extension KeyLayersStrings {
          whenInFront, whenOpen]
     }
 
-    /// A layer's name as shown: a new setup's first layer is stored unnamed and
-    /// shows in the reader's language.
-    func name(of layer: KeyLayer) -> String {
-        layer.name.isEmpty ? defaultLayerName : layer.name
+    /// A layer's name as shown. A new setup's first layer is stored unnamed and
+    /// shows in the reader's language; any other unnamed layer shows its
+    /// number, so two layers never read the same.
+    func name(of layer: KeyLayer, in layers: [KeyLayer]) -> String {
+        guard layer.name.isEmpty else { return layer.name }
+        if layer.id == KeyLayerConfiguration.defaultLayerID { return defaultLayerName }
+        let number = (layers.firstIndex { $0.id == layer.id } ?? layers.count) + 1
+        return String(format: newLayerNameFormat, number)
     }
 
     /// A modifier's name, for hover text and VoiceOver on modifier key caps.

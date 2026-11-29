@@ -663,6 +663,7 @@ Three read-only audits (dead code, test coverage, conventions and translations),
 - **Kept on purpose:**
   - The Super key's Caps Lock helpers stay duplicated: its test double copies those methods verbatim.
   - `KeyLayersService.swift` stays one file: splitting it would loosen `private` access, and files of that size are normal in this repo.
+  - Owned table entries are now written as `src:dst:layer`. A build from before the refactor reads none of them, so rolling back to one while layers are on leaves their keys mapped until a reboot or replug. Turn the feature off before rolling back.
   - This plan file is fork-only. Drop it, or move it out of the branch, before any upstream PR.
 
 ### Notes for the PR
