@@ -790,13 +790,22 @@ For the release app, use the domain `com.vorssaint.utils` and `killall Vorssaint
 
 ### Setup and the mapping table
 
-- [ ] 1. Install Keyboard Layers from Settings → Features, turn on **Enable keyboard layers** and grant Accessibility.
-- [ ] 2. With the default Caps Lock layer on **Built-in keyboard**, the table holds one Caps Lock → F20 entry (`30064771129` → `30064771183`), on the internal keyboard only.
-- [ ] 3. Quit the app: every table is empty.
-- [ ] 4. Relaunch, then run `killall -9 VorssaintDeveloper`: every table, including the Q11's second (mouse-usage) service, comes back empty (crash guard).
-- [ ] 5. Plug in or replug a USB receiver or dongle while layers run, then turn the Super Key on and off: no "different key mappings" warning (a never-set `(null)` table must not block writes).
+- [x] 1. Install Keyboard Layers from Settings → Features, turn on **Enable keyboard layers** and grant Accessibility.
+- [x] 2. With the default Caps Lock layer on **Built-in keyboard**, the table holds one Caps Lock → F20 entry (`30064771129` → `30064771183`), on the internal keyboard only.
+- [x] 3. Quit the app: every table is empty.
+- [x] 4. Relaunch, then run `killall -9 VorssaintDeveloper`: every table, including the Q11's second (mouse-usage) service, comes back empty (crash guard).
+Step 5 checks that a newly plugged-in device, whose mapping table has never been set (it reports `(null)`), doesn't stop either feature from writing. Start with the Super Key off and layers running.
+
+- [ ] 5a. Unplug a USB receiver or dongle (a mouse receiver will do) and plug it back in. The Keyboard Layers page still says it is working, and the table check above still shows only Caps Lock → F20 (`30064771129` → `30064771183`) on the internal keyboard.
+- [ ] 5b. Turn the Super Key on with Caps Lock. Expected, and not a failure:
+  - The Keyboard Layers page shows "Caps Lock is already used by the Super key…", and the layer shows **Use it for this layer** and **Use it for both**.
+  - The table shows Caps Lock → F18 (`30064771129` → `30064771181`) on every keyboard and no F20 entry. The Super Key owns Caps Lock now, so on the MacBook keyboard Caps + J types nothing.
+  - No "different key mappings" warning appears on either page.
+- [ ] 5c. Turn the Super Key off. No "different key mappings" warning. The table is back to a single Caps Lock → F20 entry on the internal keyboard, and Caps + J on the MacBook keyboard is Left Arrow again.
 
 ### Typing on the layer
+
+Type every step from here on the MacBook keyboard. On the Q11, Caps Lock is the keyboard's own firmware layer (J/L/I/K are arrows there too), so arrows typed on it prove nothing about Vorssaint.
 
 - [ ] 6. Caps + J / L / I / K send Left / Right / Up / Down.
 - [ ] 7. Shift + Caps + J selects leftwards; Caps + ⌘ + J jumps to the line start (posted events, not in-place rewrites).
