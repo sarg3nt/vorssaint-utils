@@ -10,7 +10,7 @@ It is built for people who use layers on a QMK, VIA or Keychron keyboard at thei
 2. Open Settings → Keyboard Layers and turn on **Enable keyboard layers**.
 3. Grant Accessibility when macOS asks. Layers need it to see and change key presses.
 
-A new setup starts with one empty layer on Caps Lock, which only applies to the built-in keyboard.
+A new setup starts with one layer, **Navigation**, held on Caps Lock on the built-in keyboard and filled with the **Arrows on IJKL** preset (see [Presets](#presets)), so Caps Lock + J is Left Arrow straight away.
 
 ## The editor
 

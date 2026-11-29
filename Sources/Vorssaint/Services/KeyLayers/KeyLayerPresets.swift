@@ -31,13 +31,16 @@ enum KeyLayerPreset: String, CaseIterable, Identifiable {
     /// The configuration with this preset added as a new layer on the first
     /// layer key nobody uses yet, or with no key when every one is taken.
     func applying(to configuration: KeyLayerConfiguration, name: String) -> KeyLayerConfiguration {
-        configuration.appending(KeyLayer(
-            name: name, trigger: nil,
-            mappings: mappings.map {
-                LayerMapping(physicalKeyCode: UInt16($0.physical),
-                             output: .key(keyCode: UInt16($0.output), modifiers: [], exact: false))
-            }
-        ))
+        configuration.appending(KeyLayer(name: name, trigger: nil, mappings: layerMappings))
+    }
+
+    /// The preset as a layer's mappings. The default layer starts with the
+    /// IJKL navigation set.
+    var layerMappings: [LayerMapping] {
+        mappings.map {
+            LayerMapping(physicalKeyCode: UInt16($0.physical),
+                         output: .key(keyCode: UInt16($0.output), modifiers: [], exact: false))
+        }
     }
 }
 

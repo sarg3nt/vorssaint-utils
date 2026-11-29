@@ -780,7 +780,7 @@ Uninstalling the feature from Settings → Features keeps its settings, so a rei
    for key in keyLayersEnabled keyLayersConfiguration keyLayersExceptions keyLayersExceptionsWhileOpen keyLayersMappedEntries featureAvailable.keyboardLayers; do defaults delete com.vorssaint.utils.dev "$key" 2>/dev/null; done
    ```
 
-4. Launch the app. Keyboard Layers is uninstalled again. Installing it starts from the default: one empty layer on Caps Lock, built-in keyboard only, no exceptions.
+4. Launch the app. Keyboard Layers is uninstalled again. Installing it starts from the default: one Navigation layer on Caps Lock with the IJKL preset, built-in keyboard only, no exceptions.
 
    ```bash
    open -a "Vorssaint (Developer)"

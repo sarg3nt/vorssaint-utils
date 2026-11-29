@@ -52,8 +52,9 @@ enum KeyLayerModelTests {
         let first = KeyLayerConfiguration.makeDefault()
         suite.expect(first.layers.count == 1 && first.layers[0].trigger?.keyCode == KeyLayerKeys.capsLock
                          && first.layers[0].trigger?.scope == .builtIn && first.layers[0].mode == .hold
-                         && first.layers[0].tapAction == nil && first.layers[0].mappings.isEmpty,
-                     "default is one empty hold layer on the built-in caps lock with no tap action")
+                         && first.layers[0].tapAction == nil
+                         && first.layers[0].mappings == KeyLayerPreset.navigationIJKL.layerMappings,
+                     "default is one hold layer on the built-in caps lock with the IJKL navigation keys")
         suite.expect(KeyLayerConfiguration.makeDefault() == KeyLayerConfiguration.makeDefault(),
                      "the default configuration is stable across launches")
     }

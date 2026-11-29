@@ -126,14 +126,16 @@ struct KeyLayerConfiguration: Equatable {
         self.tapTermMilliseconds = tapTermMilliseconds
     }
 
-    /// One empty layer on the built-in keyboard's Caps Lock, held to use, with
-    /// no tap action. Stored unnamed: the page shows a localized name.
+    /// One navigation layer on the built-in keyboard's Caps Lock, held to use,
+    /// with no tap action, so the feature does something the moment it is
+    /// turned on. Stored unnamed: the page shows a localized name.
     static let defaultLayerID = UUID(uuidString: "6C415952-0000-4000-8000-000000000001")!
 
     static func makeDefault() -> KeyLayerConfiguration {
         KeyLayerConfiguration(layers: [
             KeyLayer(id: defaultLayerID, name: "", colorIndex: 0,
-                     trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .builtIn)),
+                     trigger: LayerTrigger(keyCode: KeyLayerKeys.capsLock, scope: .builtIn),
+                     mappings: KeyLayerPreset.navigationIJKL.layerMappings),
         ])
     }
 

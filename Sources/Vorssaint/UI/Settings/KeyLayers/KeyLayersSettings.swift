@@ -295,7 +295,9 @@ struct KeyLayersSettings: View {
     @ViewBuilder
     private func layerControls(_ id: UUID) -> some View {
         let layer = layerBinding(id)
-        TextField(text.layerName, text: layer.name)
+        // An unnamed layer shows the name the tabs show, as a placeholder.
+        TextField(text.layerName, text: layer.name,
+                  prompt: Text(text.name(of: layer.wrappedValue, in: configuration.layers)))
         Picker(text.layerKey, selection: triggerKeyBinding(layer)) {
             Text(text.noLayerKey).tag(UInt16?.none)
             ForEach(configuration.triggerChoices(for: id, candidates: KeyLayerKeys.layerKeyChoices),
