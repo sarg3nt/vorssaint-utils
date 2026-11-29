@@ -758,6 +758,36 @@ Use this command to read the keyboard mapping table:
 hidutil property --matching '{"DeviceUsagePage":1,"DeviceUsage":6}' --get UserKeyMapping
 ```
 
+### Start from scratch
+
+Uninstalling the feature from Settings → Features keeps its settings, so a reinstall brings your layers back; every Vorssaint feature behaves this way. To test as a new user, delete the feature's preferences while the app is quit:
+
+1. Quit the app. Quitting takes the layer keys out of the mapping table.
+
+   ```bash
+   killall VorssaintDeveloper
+   ```
+
+2. Check that no layer entry is left: no `HIDKeyboardModifierMappingDst` of `30064771183` (F20), `30064771182` (F19) or another F13–F20 value. If one is, launch the app, turn **Enable keyboard layers** off, quit again and recheck. Deleting the preferences first would forget which entries are its own.
+
+   ```bash
+   hidutil property --matching '{"DeviceUsagePage":1,"DeviceUsage":6}' --get UserKeyMapping
+   ```
+
+3. Delete the feature's preferences, including the record that it is installed:
+
+   ```bash
+   for key in keyLayersEnabled keyLayersConfiguration keyLayersExceptions keyLayersExceptionsWhileOpen keyLayersMappedEntries featureAvailable.keyboardLayers; do defaults delete com.vorssaint.utils.dev "$key" 2>/dev/null; done
+   ```
+
+4. Launch the app. Keyboard Layers is uninstalled again. Installing it starts from the default: one empty layer on Caps Lock, built-in keyboard only, no exceptions.
+
+   ```bash
+   open -a "Vorssaint (Developer)"
+   ```
+
+For the release app, use the domain `com.vorssaint.utils` and `killall Vorssaint` instead. Accessibility permission isn't touched; reset it in System Settings → Privacy & Security → Accessibility if needed.
+
 ### Setup and the mapping table
 
 - [ ] 1. Install Keyboard Layers from Settings → Features, turn on **Enable keyboard layers** and grant Accessibility.
