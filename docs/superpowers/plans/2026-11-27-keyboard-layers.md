@@ -840,13 +840,13 @@ Type every step from here on the MacBook keyboard. On the Q11, Caps Lock is the 
 - [x] 25. Turn the Super Key on with Caps Lock while a layer uses Caps: the app stays responsive (no main-thread wait) and the layer shows the warning with **Use it for this layer** and **Use it for both**.
 - [x] 26. **Use it for this layer**: the Super Key turns off and Caps + J works.
 - [x] 27. **Use it for both**: the Super Key turns off, **Use the layer key as a Super key too** shows its modifiers, Caps + J is Left Arrow, and Caps + 4 (a blank key on an imported layer) fires the ⌃⌥⌘4 shortcut.
-- [ ] 28. With an app paused by Exceptions, the Super Key warning still shows.
+- [x] 28. With an app paused by Exceptions, the Super Key warning still shows.
 
 ### Exceptions
 
-- [ ] 29. TextEdit on **While in front**: with TextEdit in front, Caps + J types "j" and the page says "…in front"; another app in front restores the layer.
-- [ ] 30. BetterDisplay (a menu-bar app) on **While open**: the choice sticks; while it runs, layers pause everywhere; quit it and layers return within a second; relaunch it and they pause again.
-- [ ] 31. Hovering over a row's menu shows the tooltip for the selected choice.
+- [x] 29. TextEdit on **While in front**: with TextEdit in front, Caps + J types "j" and the page says "…in front"; another app in front restores the layer.
+- [x] 30. BetterDisplay (a menu-bar app) on **While open**: the choice sticks; while it runs, layers pause everywhere; quit it and layers return within a second; relaunch it and they pause again.
+- [x] 31. Hovering over a row's menu shows the tooltip for the selected choice.
 
 ### Other keyboards, Secure Input, system events
 
