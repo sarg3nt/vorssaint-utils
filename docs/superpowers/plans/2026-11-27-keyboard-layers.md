@@ -702,24 +702,6 @@ Three read-only audits (dead code, test coverage, conventions and translations),
 
 - **Possible Super Key limit with QMK keyboards, not fixed here.** `SuperKeyService` writes its table with `hidutil property --matching keyboard`, which only reaches services whose *primary* usage is keyboard. QMK keyboards such as the Keychron Q11 also send full-rollover key reports, modifiers included, through a second interface whose primary usage is mouse. Keyboard Layers hit exactly this: Right Control on the Q11 was never remapped until it switched to matching `{"DeviceUsagePage":1,"DeviceUsage":6}`, every service that carries a keyboard usage. A Super Key on Right Command or Right Control (or Caps Lock, if the board reports it there) probably doesn't work on such keyboards either.
 
-### Hardware checks Dave needs to run (about 10 minutes)
-
-1. Build and install the Developer app, then grant it Accessibility.
-
-   ```bash
-   ./build.sh --dev --install
-   ```
-
-2. Turn on Features → Keyboard Layers, then the page's toggle. Apply the "Arrows on IJKL…" preset, or import `Tests/Fixtures/KeychronQ11Keymap.json` (layer 1).
-3. Check the table holds Caps Lock → F19 (`0x700000039` → `0x70000006E`):
-
-   ```bash
-   hidutil property --matching keyboard --get UserKeyMapping
-   ```
-
-4. Run M1, M2, M4 and M9 from §8, plus S4 (Q11 plugged in, scope "Built-in keyboard"), S2 (arrows in Xcode, Terminal, VS Code) and S6 (a password field).
-5. Quit the app, then run the command from step 3 again: the table must no longer hold the layer entry.
-
 ## 10. Reference: Dave's Keychron Q11 layer 1
 
 Decoded from `Tests/Fixtures/KeychronQ11Keymap.json` against layer 0 (the macOS base). Layer 1 is held by `MO(1)` at two positions: Caps Lock `(3,1)` and the right-hand bottom key `(11,3)` beside right ⌘. Layers 2 and 3 are the Windows pair of the same.
@@ -850,13 +832,13 @@ Type every step from here on the MacBook keyboard. On the Q11, Caps Lock is the 
 
 ### Other keyboards, Secure Input, system events
 
-- [ ] 32. Layer key on Right Control, **All keyboards**: Q11 Right Control + J is Left Arrow and + 4 fires ⌃⌥⌘4 (the Q11's full-rollover interface has mouse usage). Set the layer back to **Built-in keyboard** afterwards.
-- [ ] 33. Q11 plugged in with the layer on **Built-in keyboard**: the Q11's own Caps (`MO(1)`) and firmware layer behave exactly as without Vorssaint.
-- [ ] 34. Secure Input from a background process shows "Layers pause while … has Secure Input on" within about 2 s, and Caps + J types "j":
+- [x] 32. Layer key on Right Control, **All keyboards**: Q11 Right Control + J is Left Arrow and + 4 fires ⌃⌥⌘4 (the Q11's full-rollover interface has mouse usage). Set the layer back to **Built-in keyboard** afterwards.
+- [x] 33. Q11 plugged in with the layer on **Built-in keyboard**: the Q11's own Caps (`MO(1)`) and firmware layer behave exactly as without Vorssaint.
+- [x] 34. Secure Input from a background process shows "Layers pause while … has Secure Input on" within about 2 s, and Caps + J types "j":
 
    ```bash
    printf 'import Carbon\n_ = EnableSecureEventInput()\nprint("Secure Input on for 30 s")\nsleep(30)\n' > /tmp/secure-input.swift && swift /tmp/secure-input.swift
    ```
 
-- [ ] 35. Sleep for a minute with layers on, then wake: Caps + J works straight away.
-- [ ] 36. Turn Cleaning Mode on and off: Caps + J works afterwards.
+- [x] 35. Sleep for a minute with layers on, then wake: Caps + J works straight away.
+- [x] 36. Turn Cleaning Mode on and off: Caps + J works afterwards.
