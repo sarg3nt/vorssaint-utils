@@ -83,6 +83,10 @@ final class KeyLayersService: ObservableObject {
     private var wakeObserver: NSObjectProtocol?
     private var keyboardRetry: DispatchWorkItem?
     private var appObservers: [NSObjectProtocol] = []
+    /// Launches and quits of every kind of app. The launch and terminate
+    /// notifications skip menu-bar-only apps such as BetterDisplay, which is
+    /// exactly the kind a "While open" exception is for.
+    private var runningAppsObservation: NSKeyValueObservation?
     private var listObservation: AnyCancellable?
     private var lastPauseReason: KeyLayerAppPause.Reason?
 
@@ -239,25 +243,28 @@ final class KeyLayersService: ObservableObject {
         guard enabled, !exceptions.isEmpty else {
             appObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
             appObservers = []
+            runningAppsObservation = nil
             listObservation = enabled ? listObservation ?? observeList() : nil
             lastPauseReason = nil
             return nil
         }
         if listObservation == nil { listObservation = observeList() }
         if appObservers.isEmpty {
-            let center = NSWorkspace.shared.notificationCenter
-            appObservers = [NSWorkspace.didActivateApplicationNotification,
-                            NSWorkspace.didLaunchApplicationNotification,
-                            NSWorkspace.didTerminateApplicationNotification].map { name in
-                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    guard let self, self.currentPauseReason() != self.lastPauseReason else { return }
-                    self.syncWithPreferences()
-                }
+            appObservers = [NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            ) { [weak self] _ in self?.resyncIfPauseChanged() }]
+            runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications, options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.resyncIfPauseChanged() }
             }
         }
         let reason = currentPauseReason()
         lastPauseReason = reason
         return reason
+    }
+
+    private func resyncIfPauseChanged() {
+        guard currentPauseReason() != lastPauseReason else { return }
+        syncWithPreferences()
     }
 
     /// Main thread: what the front and running apps say right now.
