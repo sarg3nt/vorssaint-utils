@@ -796,12 +796,12 @@ For the release app, use the domain `com.vorssaint.utils` and `killall Vorssaint
 - [x] 4. Relaunch, then run `killall -9 VorssaintDeveloper`: every table, including the Q11's second (mouse-usage) service, comes back empty (crash guard).
 Step 5 checks that a newly plugged-in device, whose mapping table has never been set (it reports `(null)`), doesn't stop either feature from writing. Start with the Super Key off and layers running.
 
-- [ ] 5a. Unplug a USB receiver or dongle (a mouse receiver will do) and plug it back in. The Keyboard Layers page still says it is working, and the table check above still shows only Caps Lock → F20 (`30064771129` → `30064771183`) on the internal keyboard.
+- [x] 5a. Unplug a USB receiver or dongle (a mouse receiver will do) and plug it back in. The Keyboard Layers page still says it is working, and the table check above still shows only Caps Lock → F20 (`30064771129` → `30064771183`) on the internal keyboard.
 - [ ] 5b. Turn the Super Key on with Caps Lock. Expected, and not a failure:
   - The Keyboard Layers page shows "Caps Lock is already used by the Super key…", and the layer shows **Use it for this layer** and **Use it for both**.
   - The table shows Caps Lock → F18 (`30064771129` → `30064771181`) on every keyboard and no F20 entry. The Super Key owns Caps Lock now, so on the MacBook keyboard Caps + J types nothing.
-  - No "different key mappings" warning appears on either page.
-- [ ] 5c. Turn the Super Key off. No "different key mappings" warning. The table is back to a single Caps Lock → F20 entry on the internal keyboard, and Caps + J on the MacBook keyboard is Left Arrow again.
+  - The Keyboard Layers page never shows "Your keyboards carry different key mappings from another app, so layer keys can’t be set safely." That warning means the keyboards’ tables disagree, which is what a never-set `(null)` table used to cause.
+- [ ] 5c. Turn the Super Key off. The "different key mappings" warning still doesn’t appear. The table is back to a single Caps Lock → F20 entry on the internal keyboard, and Caps + J on the MacBook keyboard is Left Arrow again.
 
 ### Typing on the layer
 
