@@ -582,16 +582,15 @@ final class KeyLayersService: ObservableObject {
                 break
             case .swallow:
                 outcome = nil
-            case .rewrite(let output, let modifiers) where output == keyCode:
-                // Same key, different modifiers (a layer's unset-key
-                // modifiers): changing the flags in place is safe.
-                event.flags = Self.flags(event.flags, replacingWith: output, modifiers: modifiers)
             case .rewrite(let output, let modifiers):
-                // A different key is posted fresh and the real one swallowed.
-                // Changing the key code in place is not enough: the event keeps
-                // the original key's identity, which text input and the Globe
-                // key shortcuts still read, so Caps + O typed "o" and Caps + S
-                // became Fn + S.
+                // Every layer output is posted fresh and the real event
+                // swallowed. Editing the real event is not enough: it keeps the
+                // original key's identity, which text input and the Globe key
+                // shortcuts still read (Caps + O typed "o", Caps + S became
+                // Fn + S). Only adding modifiers in place, for a layer that
+                // doubles as a Super Key, worked on the built-in keyboard but
+                // not on a Keychron Q11: Right Option + 4 never reached the
+                // ⌃⌥⌘4 shortcut there.
                 Self.post(keyCode: output, modifiers: modifiers, down: type == .keyDown,
                           isRepeat: isRepeat, timestamp: event.timestamp)
                 outcome = nil
@@ -600,15 +599,6 @@ final class KeyLayersService: ObservableObject {
             }
         }
         return outcome
-    }
-
-    /// The modifier and keypad bits are replaced; every other bit (the
-    /// non-coalesced and device bits) is left as the hardware set it.
-    private static func flags(_ original: CGEventFlags, replacingWith keyCode: UInt16,
-                              modifiers: GlobalShortcutModifiers) -> CGEventFlags {
-        let replaced: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift,
-                                      .maskSecondaryFn, .maskNumericPad]
-        return original.subtracting(replaced).union(KeyLayerKeys.eventFlags(for: keyCode, modifiers: modifiers))
     }
 
     // MARK: - Decisions
