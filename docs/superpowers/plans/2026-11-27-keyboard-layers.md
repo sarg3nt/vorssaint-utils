@@ -639,6 +639,8 @@ Implemented on `feature/keyboard-layers`. Everything below compiles and the `key
 
 - **Possible Super Key bug, not fixed here.** `SuperKeyService` arms the same kind of held-key watchdog on its F18 layer key (`reevaluateHold` → `readPhysicalKeyDown`, reading `CGEventSource.keyState(.hidSystemState, …)`). On hardware, that read reported Keyboard Layers' swallowed F20 key as up even while it was held. If the Super Key's F18 behaves the same, a Super Key held for longer than its watchdog interval (3 s or more) would drop its modifiers. That would go unnoticed in normal use, because the Super Key is usually pressed with one other key and released. Worth its own issue and PR.
 
+- **Possible Super Key limit with QMK keyboards, not fixed here.** `SuperKeyService` writes its table with `hidutil property --matching keyboard`, which only reaches services whose *primary* usage is keyboard. QMK keyboards such as the Keychron Q11 also send full-rollover key reports, modifiers included, through a second interface whose primary usage is mouse. Keyboard Layers hit exactly this: Right Control on the Q11 was never remapped until it switched to matching `{"DeviceUsagePage":1,"DeviceUsage":6}`, every service that carries a keyboard usage. A Super Key on Right Command or Right Control (or Caps Lock, if the board reports it there) probably doesn't work on such keyboards either.
+
 ### Hardware checks Dave needs to run (about 10 minutes)
 
 1. Build and install the Developer app, then grant it Accessibility.

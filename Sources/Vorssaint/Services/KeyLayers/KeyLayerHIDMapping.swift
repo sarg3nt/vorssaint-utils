@@ -21,7 +21,12 @@ enum KeyLayerHIDMapping {
     }
 
     private static let hidutil = "/usr/bin/hidutil"
-    private static let allKeyboards = "keyboard"
+    /// Every service that carries a keyboard usage, not only those whose
+    /// primary usage is keyboard (`--matching keyboard`). QMK keyboards such as
+    /// the Keychron Q11 send their full-rollover reports, modifiers included,
+    /// through a second interface whose primary usage is mouse; the plain match
+    /// never mapped a layer key pressed there (hardware test, 2026-11-28).
+    private static let allKeyboards = #"{"DeviceUsagePage":1,"DeviceUsage":6}"#
     /// The internal keyboard only. Spike S4 checks hidutil honours it.
     private static let builtInKeyboard = #"{"PrimaryUsagePage":1,"PrimaryUsage":6,"Built-In":true}"#
     private static let commandTimeout: TimeInterval = 5
