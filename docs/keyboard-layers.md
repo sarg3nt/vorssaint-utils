@@ -88,7 +88,7 @@ Pick the layer to import. Vorssaint works out which physical key each position i
 
 **Presets** adds a ready-made layer on the next free layer key:
 
-- **Arrows on IJKL, with Home, End and page keys**: I J K L are the arrows, U and O are Home and End, E and D are Page Up and Page Down, and H and N are the two deletes.
+- **Arrows on IJKL, with Home, End and page keys**: I J K L are the arrows, U and O (and S and F, for the left hand) are Home and End, E and D are Page Up and Page Down, and H and N are the two deletes.
 - **Arrows on HJKL (Vim)**.
 
 ## Limits

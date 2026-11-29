@@ -546,8 +546,12 @@ enum KeyLayerSupportTests {
         let layer = added.layers[1]
         suite.expect(layer.mapping(for: key(kVK_ANSI_J))?.output
                          == .key(keyCode: key(kVK_LeftArrow), modifiers: [], exact: false)
-                         && layer.mappings.count == 10,
-                     "ijkl preset maps the ten keys of the keychron navigation layer")
+                         && layer.mapping(for: key(kVK_ANSI_S))?.output
+                             == .key(keyCode: key(kVK_Home), modifiers: [], exact: false)
+                         && layer.mapping(for: key(kVK_ANSI_F))?.output
+                             == .key(keyCode: key(kVK_End), modifiers: [], exact: false)
+                         && layer.mappings.count == 12,
+                     "ijkl preset maps the twelve navigation keys, with Home and End on both hands")
         var full = base
         for keyCode in KeyLayerPresets.preferredTriggers.dropFirst() {
             full.layers.append(KeyLayer(name: "x", trigger: LayerTrigger(keyCode: keyCode, scope: .builtIn)))

@@ -6,8 +6,9 @@ import Foundation
 
 /// Ready-made layers. Applying one always adds a layer; it never edits one.
 enum KeyLayerPreset: String, CaseIterable, Identifiable {
-    /// The navigation layer many Keychron owners build: IJKL arrows, U/O for
-    /// Home/End, E/D for the page keys, H and N for the two deletes.
+    /// The navigation layer many Keychron owners build: IJKL arrows, U/O and
+    /// S/F for Home/End (one pair per hand), E/D for the page keys, H and N
+    /// for the two deletes.
     case navigationIJKL
     case arrowsHJKL
 
@@ -18,6 +19,7 @@ enum KeyLayerPreset: String, CaseIterable, Identifiable {
         case .navigationIJKL:
             return [(kVK_ANSI_I, kVK_UpArrow), (kVK_ANSI_J, kVK_LeftArrow), (kVK_ANSI_K, kVK_DownArrow),
                     (kVK_ANSI_L, kVK_RightArrow), (kVK_ANSI_U, kVK_Home), (kVK_ANSI_O, kVK_End),
+                    (kVK_ANSI_S, kVK_Home), (kVK_ANSI_F, kVK_End),
                     (kVK_ANSI_E, kVK_PageUp), (kVK_ANSI_D, kVK_PageDown), (kVK_ANSI_H, kVK_Delete),
                     (kVK_ANSI_N, kVK_ForwardDelete)]
         case .arrowsHJKL:
