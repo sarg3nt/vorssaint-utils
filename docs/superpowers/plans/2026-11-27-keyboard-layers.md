@@ -797,22 +797,22 @@ For the release app, use the domain `com.vorssaint.utils` and `killall Vorssaint
 Step 5 checks that a newly plugged-in device, whose mapping table has never been set (it reports `(null)`), doesn't stop either feature from writing. Start with the Super Key off and layers running.
 
 - [x] 5a. Unplug a USB receiver or dongle (a mouse receiver will do) and plug it back in. The Keyboard Layers page still says it is working, and the table check above still shows only Caps Lock → F20 (`30064771129` → `30064771183`) on the internal keyboard.
-- [ ] 5b. Turn the Super Key on with Caps Lock. Expected, and not a failure:
+- [x] 5b. Turn the Super Key on with Caps Lock. Expected, and not a failure:
   - The Keyboard Layers page shows "Caps Lock is already used by the Super key…", and the layer shows **Use it for this layer** and **Use it for both**.
   - The table shows Caps Lock → F18 (`30064771129` → `30064771181`) on every keyboard and no F20 entry. The Super Key owns Caps Lock now, so on the MacBook keyboard Caps + J types nothing.
   - The Keyboard Layers page never shows "Your keyboards carry different key mappings from another app, so layer keys can’t be set safely." That warning means the keyboards’ tables disagree, which is what a never-set `(null)` table used to cause.
-- [ ] 5c. Turn the Super Key off. The "different key mappings" warning still doesn’t appear. The table is back to a single Caps Lock → F20 entry on the internal keyboard, and Caps + J on the MacBook keyboard is Left Arrow again.
+- [x] 5c. Turn the Super Key off. The "different key mappings" warning still doesn’t appear. The table is back to a single Caps Lock → F20 entry on the internal keyboard, and Caps + J on the MacBook keyboard is Left Arrow again.
 
 ### Typing on the layer
 
 Type every step from here on the MacBook keyboard. On the Q11, Caps Lock is the keyboard's own firmware layer (J/L/I/K are arrows there too), so arrows typed on it prove nothing about Vorssaint.
 
-- [ ] 6. Caps + J / L / I / K send Left / Right / Up / Down.
-- [ ] 7. Shift + Caps + J selects leftwards; Caps + ⌘ + J jumps to the line start (posted events, not in-place rewrites).
-- [ ] 8. Two keys with the same output work: Caps + U and Caps + S both send Home; Caps + O and Caps + F both send End. Nothing types "o", and no Siri or search window opens (Globe-key shortcuts).
-- [ ] 9. Hold Caps + J: it repeats as Left Arrow; pressing Shift mid-repeat starts selecting.
-- [ ] 10. Hold Caps for 20 s or more, pressing J now and then: the layer never drops (no `keyState` polling).
-- [ ] 11. Let go of Caps before J: no stuck arrow, no stuck layer.
+- [x] 6. Caps + J / L / I / K send Left / Right / Up / Down.
+- [x] 7. Shift + Caps + J selects leftwards; Caps + ⌘ + J jumps to the line start (posted events, not in-place rewrites).
+- [x] 8. Two keys with the same output work: Caps + U and Caps + S both send Home; Caps + O and Caps + F both send End. Nothing types "o", and no Siri or search window opens (Globe-key shortcuts).
+- [x] 9. Hold Caps + J: it repeats as Left Arrow; pressing Shift mid-repeat starts selecting.
+- [x] 10. Hold Caps for 20 s or more, pressing J now and then: the layer never drops (no `keyState` polling).
+- [ ] 11. Hold Caps + J, let go of Caps first, then J. J keeps sending Left Arrow until it comes up (a key keeps the meaning it went down with, as in QMK), then stops cleanly. The next J types "j": no stuck arrow, no stuck layer.
 
 ### Layer keys and modes
 
