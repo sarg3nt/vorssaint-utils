@@ -14,6 +14,7 @@ final class PeripheralBatterySampler {
     private let lock = NSLock()
     private let bluetoothQueue: DispatchQueue
     private let readFast: () -> [PeripheralBatteryDevice]
+    private let readLogitech: () -> [PeripheralBatteryDevice]
     private let readProfiler: (BoundedProcessCancellation) -> Data
     private let makeBluetoothRead: (DispatchQueue, BoundedProcessCancellation, @escaping ([BluetoothBatteryReading]) -> Void) -> PeripheralBluetoothReading
     private let currentTime: () -> TimeInterval
@@ -36,6 +37,7 @@ final class PeripheralBatterySampler {
     var onBluetoothRefresh: (() -> Void)?
 
     init(bluetoothQueue: DispatchQueue = DispatchQueue(label: "com.vorssaint.peripheral-battery.bluetooth", qos: .utility),
+         readLogitech: @escaping () -> [PeripheralBatteryDevice] = LogitechBatterySnapshot.devices,
          readFast: @escaping () -> [PeripheralBatteryDevice] = PeripheralBatterySampler.readFastDevices,
          readProfiler: @escaping (BoundedProcessCancellation) -> Data = PeripheralBatterySampler.readBluetoothSystemProfilerData,
          makeBluetoothRead: @escaping (DispatchQueue, BoundedProcessCancellation, @escaping ([BluetoothBatteryReading]) -> Void) -> PeripheralBluetoothReading = {
@@ -44,6 +46,7 @@ final class PeripheralBatterySampler {
          currentTime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.bluetoothQueue = bluetoothQueue
         self.readFast = readFast
+        self.readLogitech = readLogitech
         self.readProfiler = readProfiler
         self.makeBluetoothRead = makeBluetoothRead
         self.currentTime = currentTime
@@ -97,8 +100,12 @@ final class PeripheralBatterySampler {
         let bluetoothTime = bluetoothObservedAt
         lock.unlock()
 
-        let fastDevices = readFast()
-        let devices = Self.uniqueDevices(from: fastDevices + bluetoothDevices)
+        // A mouse behind a Logitech receiver is invisible to the system
+        // readers, and over Bluetooth their copy can go stale once it moves to
+        // the receiver (issue #2510), so its HID++ reading wins by name.
+        let logitechDevices = readLogitech()
+        let fastDevices = logitechDevices + readFast()
+        let devices = Self.uniqueDevices(from: fastDevices + bluetoothDevices, preferring: logitechDevices)
         var observedAt = Dictionary(fastDevices.map { ($0.id, now) }, uniquingKeysWith: { max($0, $1) })
         for device in bluetoothDevices { observedAt[device.id] = bluetoothTime }
         let result = PeripheralBatterySample(devices: devices, observedAt: observedAt)
@@ -246,7 +253,8 @@ final class PeripheralBatterySampler {
         return "name:\(fallbackName.lowercased())"
     }
 
-    private static func uniqueDevices(from devices: [PeripheralBatteryDevice]) -> [PeripheralBatteryDevice] {
+    static func uniqueDevices(from devices: [PeripheralBatteryDevice],
+                              preferring preferred: [PeripheralBatteryDevice] = []) -> [PeripheralBatteryDevice] {
         var byID: [String: PeripheralBatteryDevice] = [:]
         for device in devices {
             byID[device.id] = device
@@ -254,12 +262,19 @@ final class PeripheralBatterySampler {
 
         var seenNames = Set<String>()
         var result: [PeripheralBatteryDevice] = []
+        // Preferred readings are each their own device (two mice of the same
+        // model stay two entries); they only hide system copies by name.
+        for device in preferred {
+            seenNames.insert("\(device.name.lowercased())|\(device.kind.rawValue)")
+            byID[device.id] = nil
+            result.append(device)
+        }
         for device in PeripheralBatterySupport.sorted(Array(byID.values)) {
             let key = "\(device.name.lowercased())|\(device.kind.rawValue)"
             guard seenNames.insert(key).inserted else { continue }
             result.append(device)
         }
-        return result
+        return preferred.isEmpty ? result : PeripheralBatterySupport.sorted(result)
     }
 }
 

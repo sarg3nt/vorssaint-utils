@@ -94,6 +94,11 @@ extension AppFeature {
              .mouseNavigation, .mouseButtonShortcuts, .mouseClickDebounce,
              .dockPreview, .dockClick, .shelf:
             return .mouse
+        // The mouse reports only on a diverted press, a battery change or a
+        // reconnect, and battery is read every five minutes. The only tap
+        // exists while a diverted button is held.
+        case .logitechMouse:
+            return .idle
         case .keyboardDebounce, .finderCutPaste, .finderRename, .quitWindowProtection, .musicBlock:
             return .keyboard
         // The switcher's tap also takes clicks and scrolls, and the Super key

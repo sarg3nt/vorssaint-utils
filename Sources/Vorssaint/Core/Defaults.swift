@@ -83,6 +83,15 @@ enum DefaultsKey {
     static let mouseSpacesGestureFollowsDrag = "mouseSpacesGestureFollowsDrag" // the Space moves with the hand, the way natural scrolling does
     static let mouseClickDebounceEnabled = "mouseClickDebounceEnabled"
     static let mouseClickDebounceWindowMs = "mouseClickDebounceWindowMs"
+    static let logitechMouseEnabled = "logitechMouseEnabled"   // HID++ driver for Logitech mice (issues #4451, #2510)
+    static let logitechMouseControls = "logitechMouseControls" // [LogitechControl storage value] diverted into extra buttons
+    static let logitechMouseDPIEnabled = "logitechMouseDPIEnabled"
+    static let logitechMouseDPI = "logitechMouseDPI"
+    static let logitechMouseWheelEnabled = "logitechMouseWheelEnabled" // SmartShift ratchet settings are written to the mouse
+    static let logitechMouseRatchet = "logitechMouseRatchet"
+    static let logitechMouseFreeSpinThreshold = "logitechMouseFreeSpinThreshold" // 1...50, SmartShift auto-disengage
+    static let logitechMouseRatchetForce = "logitechMouseRatchetForce"           // 1...100, SmartShift torque
+    static let logitechMouseThumbwheelInverted = "logitechMouseThumbwheelInverted" // the mouse reverses its thumb wheel; off keeps its own direction
     static let superKeyEnabled = "superKeyEnabled"        // chosen key holds the configured modifiers (issue #330)
     static let superKeySource = "superKeySource"           // SuperKeySource raw value
     static let superKeyModifiers = "superKeyModifiers"     // GlobalShortcutModifiers storage tokens
@@ -1244,6 +1253,11 @@ enum Defaults {
     /// Empty means "not configured yet": the service and editor then start from
     /// `KeyLayerConfiguration.makeDefault(name:)`.
     static let defaultKeyLayersConfiguration = ""
+    /// Logitech mouse values written only once their switches are turned on.
+    /// The SmartShift pair matches the MX Master 4's own defaults.
+    static let defaultLogitechMouseDPI = 1_000
+    static let defaultLogitechMouseFreeSpinThreshold = 10
+    static let defaultLogitechMouseRatchetForce = 75
     static let allowedMouseClickDebounceWindowRange = 5...100
     static let allowedMenuBarPresets = ["dense"]
     static let allowedMenuBarMetricSpacings = ["standard", "compact"]
@@ -1323,6 +1337,15 @@ enum Defaults {
         DefaultsKey.mouseSpacesGestureFollowsDrag: false,
         DefaultsKey.mouseClickDebounceEnabled: false,
         DefaultsKey.mouseClickDebounceWindowMs: defaultMouseClickDebounceWindowMs,
+        DefaultsKey.logitechMouseEnabled: false,
+        DefaultsKey.logitechMouseControls: LogitechControl.defaultStorage,
+        DefaultsKey.logitechMouseDPIEnabled: false,
+        DefaultsKey.logitechMouseDPI: defaultLogitechMouseDPI,
+        DefaultsKey.logitechMouseWheelEnabled: false,
+        DefaultsKey.logitechMouseRatchet: true,
+        DefaultsKey.logitechMouseFreeSpinThreshold: defaultLogitechMouseFreeSpinThreshold,
+        DefaultsKey.logitechMouseRatchetForce: defaultLogitechMouseRatchetForce,
+        DefaultsKey.logitechMouseThumbwheelInverted: false,
         DefaultsKey.superKeyEnabled: false,
         DefaultsKey.superKeySource: SuperKeySource.capsLock.rawValue,
         DefaultsKey.superKeyModifiers: SuperKeySupport.defaultModifierStorageValue,

@@ -73,7 +73,7 @@ enum PeripheralBatteryLifecycleTests {
         var clock: TimeInterval = 1
         var fast: [PeripheralBatteryDevice] = []
         var readers: [Reader] = [] // Access only while the serial queue is drained or inside it.
-        let sampler = PeripheralBatterySampler(bluetoothQueue: queue, readFast: { fast },
+        let sampler = PeripheralBatterySampler(bluetoothQueue: queue, readLogitech: { [] }, readFast: { fast },
             readProfiler: { _ in Data() }, makeBluetoothRead: { _, cancellation, completion in
                 let reader = Reader(cancellation: cancellation, completion: completion)
                 readers.append(reader)
@@ -115,7 +115,7 @@ enum PeripheralBatteryLifecycleTests {
         var clock: TimeInterval = 1
         var readers: [Reader] = [] // Access only while the serial queue is drained or inside it.
         var refreshes = 0
-        let sampler = PeripheralBatterySampler(bluetoothQueue: queue, readFast: { [] },
+        let sampler = PeripheralBatterySampler(bluetoothQueue: queue, readLogitech: { [] }, readFast: { [] },
             readProfiler: { _ in Data() }, makeBluetoothRead: { _, cancellation, completion in
                 let reader = Reader(cancellation: cancellation, completion: completion)
                 readers.append(reader)
@@ -155,7 +155,7 @@ enum PeripheralBatteryLifecycleTests {
     private static func cancellation(_ suite: TestSuite) {
         let queue = DispatchQueue(label: "com.vorssaint.tests.battery-cancel")
         var readers: [Reader] = []
-        let sampler = PeripheralBatterySampler(bluetoothQueue: queue, readFast: { [] },
+        let sampler = PeripheralBatterySampler(bluetoothQueue: queue, readLogitech: { [] }, readFast: { [] },
             readProfiler: { _ in Data() }, makeBluetoothRead: { _, cancellation, completion in
                 let reader = Reader(cancellation: cancellation, completion: completion)
                 readers.append(reader)
@@ -200,7 +200,7 @@ enum PeripheralBatteryLifecycleTests {
         let release = DispatchSemaphore(value: 0)
         var readers = 0
         var capturedRequest: BoundedProcessCancellation?
-        let sampler = PeripheralBatterySampler(bluetoothQueue: queue, readFast: { [] },
+        let sampler = PeripheralBatterySampler(bluetoothQueue: queue, readLogitech: { [] }, readFast: { [] },
             readProfiler: { request in
                 capturedRequest = request
                 entered.signal()
@@ -224,7 +224,7 @@ enum PeripheralBatteryLifecycleTests {
     private static func cancelledFastRead(_ suite: TestSuite) {
         let queue = DispatchQueue(label: "com.vorssaint.tests.battery-fast-read")
         var sampler: PeripheralBatterySampler!
-        sampler = PeripheralBatterySampler(bluetoothQueue: queue, readFast: {
+        sampler = PeripheralBatterySampler(bluetoothQueue: queue, readLogitech: { [] }, readFast: {
             sampler.setEnabled(false)
             return [device(19)]
         }, readProfiler: { _ in Data() }, makeBluetoothRead: { _, cancellation, completion in

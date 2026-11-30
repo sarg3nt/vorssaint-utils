@@ -84,6 +84,7 @@ enum ReleaseChangeAliases {
         case .middleClick: return ["middle click", "middle-click", "middle clicks"]
         case .mouseClickDebounce: return ["extra click filter", "extra-click filter", "click filter",
             "mouse debounce", "keyboard and mouse debounce", "worn-button click filtering", "extra clicks"]
+        case .logitechMouse: return ["logitech mice", "logitech mouse", "logitech", "mx master", "hid++"]
         case .keyboardDebounce: return ["keyboard debounce", "key debounce", "debounce",
             "keyboard and mouse debounce"]
         case .textSnippets: return ["text snippets", "snippets", "snippet"]
@@ -184,7 +185,7 @@ enum ReleaseChangeAliases {
 
     private static let mousePage: [AppFeature] = [.scrollInverter, .scrollHorizontal, .focusFollowsMouse,
         .smoothScroll, .linearScroll, .scrollSpeed, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts, .middleClick,
-        .mouseClickDebounce]
+        .mouseClickDebounce, .logitechMouse]
     private static let monitorMetrics: [AppFeature] = [.monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork,
         .monitorDisk, .monitorPower]
     private static let monitorPage: [AppFeature] = monitorMetrics + [.connectedDevices, .fanControl]
